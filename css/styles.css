@@ -3698,6 +3698,34 @@ html.ui-h-le-560 .rdc-date-row {
   color: #ffffff;
 }
 
+.crt-form-row label.crt-doctype-label {
+  min-width: 128px;
+}
+
+.crt-btn.crt-doctype-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 29px;
+  padding: 0 8px;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.crt-btn.crt-doctype-btn.is-credit {
+  background: #450a0a;
+  color: #fca5a5;
+  border-color: #ef4444;
+  text-shadow: 0 0 6px rgba(248, 113, 113, 0.4);
+}
+
+.crt-btn.crt-doctype-btn.is-credit:hover {
+  background: #7f1d1d;
+  color: #fee2e2;
+}
+
 .crt-table {
   width: 100%;
   border-collapse: collapse;

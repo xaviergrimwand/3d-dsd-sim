@@ -202,7 +202,7 @@
     if (field === 'deptNo') return { label: 'DEPT # (2 DIGITS)', maxLen: 2 };
     if (field === 'invoiceNo') return { label: 'INVOICE # (6 DIGITS)', maxLen: 6 };
     if (field === 'productCode') return { label: 'UPC / 4-DIGIT PLU', maxLen: 14 };
-    if (field === 'quantity') return { label: 'CASE QTY (+/-)', maxLen: 4 };
+    if (field === 'quantity') return { label: 'UNITS (+/-)', maxLen: 4 };
     return { label: 'TERMINAL INPUT', maxLen: 16 };
   }
 
@@ -387,6 +387,12 @@
         if (cur.replace('-', '').length < meta.maxLen) {
           d[draftProp] = cur + key;
           playBeep();
+          if (isHeaders && d[draftProp].length === meta.maxLen) {
+            const curIdx = fields.indexOf(f);
+            if (curIdx >= 0 && curIdx < fields.length - 1) {
+              state.terminalActiveField = fields[curIdx + 1];
+            }
+          }
           syncTerminalFieldsDom();
         } else {
           playError();
@@ -651,7 +657,7 @@
     draft.productCode = '';
     draft.qty = '';
     draft.items = [];
-    draft.success = 'BLANK RECEIPT #' + rec.receiptNumber + ' CREATED! NOW ENTER ITEMS & QTYS.';
+    draft.success = 'BLANK RECEIPT #' + rec.receiptNumber + ' CREATED! NOW ENTER ITEMS & UNITS.';
     state.terminalActiveField = 'productCode';
     playSuccess();
     renderTerminalUI();
@@ -1006,19 +1012,19 @@
             <strong style="color:#4ade80; font-size:13px;">OPEN RECEIPT #${escapeHtml(draft.receiptNumber)}</strong>
             <span style="font-size:11px; color:#facc15; margin-left:8px;">V#${escapeHtml(draft.vendorNo)} · D#${escapeHtml(draft.deptNo)} · INV #${escapeHtml(draft.invoiceNo)}</span>
           </div>
-          <span style="font-size:10px; color:#94a3b8;">Wrong header? Edit in [2] View/Edit Receipts</span>
+          <span style="font-size:10px; color:#94a3b8;">Wrong header? Edit in [2] Receipts Ledger</span>
         </div>
 
-        <div class="crt-section-hdr">STEP 2: ENTER ITEMS &amp; QTYS (SUM BY UPC/PLU, OR &plusmn; NEGATIVE TO SUBTRACT)</div>
+        <div class="crt-section-hdr">STEP 2: ENTER ITEMS &amp; UNITS (SUM BY UPC/PLU, OR &plusmn; NEGATIVE TO SUBTRACT)</div>
         <div class="crt-form-row">
           <label style="flex:2;">UPC / PLU CODE
             <input id="crt-in-code" data-term-field="productCode" type="text" readonly inputmode="none" maxlength="14" placeholder="Enter UPC/PLU via keypad" value="${escapeHtml(draft.productCode)}">
           </label>
-          <label style="flex:1;">QTY
+          <label style="flex:1;">UNITS
             <input id="crt-in-qty" data-term-field="quantity" type="text" readonly inputmode="none" maxlength="4" placeholder="1 or -2" value="${escapeHtml(draft.qty)}">
           </label>
-          <label style="flex:1;">DOC TYPE
-            <button id="crt-in-doctype" type="button" class="crt-btn" style="height:31px; width:100%; background:${(allNegativeDraft || draft.type === 'credit') ? '#450a0a' : '#052e16'}; color:${(allNegativeDraft || draft.type === 'credit') ? '#fca5a5' : '#86efac'}; border-color:${(allNegativeDraft || draft.type === 'credit') ? '#ef4444' : '#22c55e'};">${(allNegativeDraft || draft.type === 'credit') ? '[ CREDIT (-) ]' : '[ INVOICE (+) ]'}</button>
+          <label class="crt-doctype-label" style="flex:1;">DOC TYPE
+            <button id="crt-in-doctype" type="button" class="crt-btn crt-doctype-btn ${(allNegativeDraft || draft.type === 'credit') ? 'is-credit' : ''}">${(allNegativeDraft || draft.type === 'credit') ? '[ CREDIT (-) ]' : '[ INVOICE (+) ]'}</button>
           </label>
           <div style="display:flex; align-items:flex-end;">
             <button id="crt-btn-add-line" class="crt-btn" type="button">[ ADD LINE ]</button>
@@ -1031,10 +1037,10 @@
         <div class="crt-scroll-panel" style="margin-top:8px;">
           <table class="crt-table">
             <thead>
-              <tr><th>CODE</th><th style="text-align:right;">PACK</th><th>ITEM NAME</th><th>QTY</th><th>UNIT $</th><th>EXT $</th><th>ACT</th></tr>
+              <tr><th>CODE</th><th style="text-align:right;">PACK</th><th>ITEM NAME</th><th>UNITS</th><th>UNIT $</th><th>EXT $</th><th>ACT</th></tr>
             </thead>
             <tbody>
-              ${itemsRows || '<tr><td colspan="7" style="text-align:center; opacity:0.65;">Blank receipt created — add items &amp; quantities above.</td></tr>'}
+              ${itemsRows || '<tr><td colspan="7" style="text-align:center; opacity:0.65;">Blank receipt created — add items &amp; units above.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -1086,7 +1092,7 @@
       const rawQ = draft.qty === '' ? 1 : parseInt(draft.qty, 10);
       if (!rawQ || Number.isNaN(rawQ)) {
         playError();
-        draft.error = 'Enter a non-zero quantity (e.g. 2 to add, or -2 to subtract).';
+        draft.error = 'Enter a non-zero unit count (e.g. 2 to add, or -2 to subtract).';
         renderTerminalUI();
         return;
       }
