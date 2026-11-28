@@ -2781,7 +2781,17 @@
     }
 
     let alertTimeout = null;
+    function isShiftSummaryActive() {
+      return Boolean(window.DSDGame && typeof window.DSDGame.isShiftSummaryOpen === 'function' && window.DSDGame.isShiftSummaryOpen());
+    }
+
     function showAlert(msg, priority) {
+      if (isShiftSummaryActive()) {
+        if (window.DSDMessages && typeof window.DSDMessages.push === 'function') {
+          window.DSDMessages.push(msg, priority, { silent: true });
+        }
+        return;
+      }
       SoundSystem.playErrorBuzzer();
       if (window.DSDMessages && typeof window.DSDMessages.push === 'function') {
         window.DSDMessages.push(msg, priority);
@@ -2813,6 +2823,15 @@
     }
 
     function showPopupModal(optsOrMessage) {
+      if (isShiftSummaryActive()) {
+        if (window.DSDMessages && typeof window.DSDMessages.push === 'function') {
+          const rawMsg = typeof optsOrMessage === 'string'
+            ? optsOrMessage
+            : ((optsOrMessage && optsOrMessage.message) || '');
+          if (rawMsg) window.DSDMessages.push(rawMsg, 'high', { silent: true });
+        }
+        return;
+      }
       if (!gameAlertModal || !gameAlertBody) {
         showAlert(typeof optsOrMessage === 'string' ? optsOrMessage : (optsOrMessage && optsOrMessage.message) || '');
         return;
@@ -2890,6 +2909,13 @@
 
     let notifyTimeout = null;
     function showNotification(msg, durationOrPriority, explicitPriority) {
+      if (isShiftSummaryActive()) {
+        if (window.DSDMessages && typeof window.DSDMessages.push === 'function') {
+          const prio = explicitPriority || (typeof durationOrPriority === 'string' ? durationOrPriority : undefined);
+          window.DSDMessages.push(msg, prio, { silent: true });
+        }
+        return;
+      }
       if (window.DSDMessages && typeof window.DSDMessages.push === 'function') {
         const prio = explicitPriority || (typeof durationOrPriority === 'string' ? durationOrPriority : undefined);
         window.DSDMessages.push(msg, prio);
@@ -3125,17 +3151,41 @@
       }
     }
 
+    function clearFocusAndInfotip() {
+      if (typeof focusHighlightGroup !== 'undefined' && focusHighlightGroup) {
+        focusHighlightGroup.visible = false;
+      }
+      setReticleActive(false);
+      focusedInteractible = null;
+      uiState.hoveredPhysicalBox = null;
+      uiState.hoveredBoxMesh = null;
+      uiState.hoveredLabelCase = null;
+      uiState.hoveredInventoryCase = null;
+      uiState.hoveredSupplyCase = null;
+      uiState.hoveredBackstockTarget = null;
+      uiState.hoveredBackstockCase = null;
+      uiState.hoveredClaimsTote = null;
+      uiState.hoveredClaimsItem = null;
+      uiState.hoveredRecallItem = null;
+      uiState.hoveredRecallArrangeSpot = null;
+      uiState.hoveredRecallBottomDock = null;
+      uiState.hoveredClaimsReceptacle = null;
+      uiState.hoveredRecallTote = null;
+      _infotipLastState.blocking = true;
+      if (window.InfotipRenderer && hudInfotipEl) {
+        window.InfotipRenderer.renderToElement(hudInfotipEl, null);
+      } else if (hudInfotipEl) {
+        hudInfotipEl.style.display = 'none';
+      }
+    }
+
     function updateNearbyInteractions(dt) {
       if (lookTouchId !== null && lookTouchMaxMove < 10) {
         lookTouchHeldMs += (dt || 0.016) * 1000;
       }
 
       if (isBlockingModalOpen() || (container && container.classList && container.classList.contains('main-menu-open'))) {
-        focusHighlightGroup.visible = false;
-        setReticleActive(false);
-        if (window.InfotipRenderer && hudInfotipEl) {
-          window.InfotipRenderer.renderToElement(hudInfotipEl, null);
-        }
+        clearFocusAndInfotip();
         return;
       }
 
@@ -6412,6 +6462,8 @@
         if (window.ClaimsTotes && typeof window.ClaimsTotes.update === 'function') {
           window.ClaimsTotes.update(dt, player.position);
         }
+      } else {
+        clearFocusAndInfotip();
       }
       syncElectricJackBatteryVisuals(now);
       if (typeof topDrawerGroup !== 'undefined' && topDrawerGroup) {
@@ -6830,26 +6882,26 @@
           DeliverySystem.startShiftArrivals(400);
         },
         onMenuStateChange: (menuFlags) => {
-          if (menuFlags && menuFlags.shiftSummaryOpen) {
-            if (uiState.scannerModalOpen) closeScanner(true);
-            if (uiState.overageDeliveryId && typeof exitOverageFlagMode === 'function') exitOverageFlagMode(true);
-            if (uiState.bolModalOpen) closeWarehouseBol();
-            if (uiState.invoiceModalOpen) closeInvoice();
-            if (uiState.terminalModalOpen) closeTerminal(true);
-            if (uiState.doorQueueModalOpen) closeDoorQueueModal(true);
-            closePopupModal();
-            if (window.DSDReceipts) {
-              if (typeof window.DSDReceipts.closeNightDropPanel === 'function') window.DSDReceipts.closeNightDropPanel(true);
-              if (typeof window.DSDReceipts.closeFilingOverlay === 'function') window.DSDReceipts.closeFilingOverlay();
-              if (typeof window.DSDReceipts.closeInvoiceArchive === 'function') window.DSDReceipts.closeInvoiceArchive();
-              if (typeof window.DSDReceipts.closeTrashCanDialog === 'function') window.DSDReceipts.closeTrashCanDialog(true);
-              if (typeof window.DSDReceipts.closeHandReceiptDialog === 'function') window.DSDReceipts.closeHandReceiptDialog(true);
+          const shiftSummaryOpen = Boolean(menuFlags && menuFlags.shiftSummaryOpen);
+          if (shiftSummaryOpen) {
+            closeAllGameplayModals(true);
+            clearFocusAndInfotip();
+            if (window.DSDMessages) {
+              if (typeof window.DSDMessages.setOpen === 'function') window.DSDMessages.setOpen(false);
+              if (typeof window.DSDMessages.clearLiveStack === 'function') window.DSDMessages.clearLiveStack();
+            }
+            const pdPanel = document.getElementById('pending-deliveries-panel');
+            if (pdPanel) pdPanel.classList.add('collapsed');
+            if (window.DSDTutorial && typeof window.DSDTutorial.render === 'function') {
+              try { window.DSDTutorial.render(); } catch (_) { }
             }
           }
-          const anyOverlay = Boolean(menuFlags && (menuFlags.mainMenuOpen || menuFlags.systemMenuOpen || menuFlags.saveLoadModalOpen || menuFlags.infoModalOpen || menuFlags.shiftSummaryOpen));
+          const anyOverlay = Boolean(menuFlags && (menuFlags.mainMenuOpen || menuFlags.systemMenuOpen || menuFlags.saveLoadModalOpen || menuFlags.infoModalOpen || shiftSummaryOpen));
           container.classList.toggle('main-menu-open', Boolean(menuFlags && menuFlags.mainMenuOpen));
           container.classList.toggle('system-menu-open', Boolean(menuFlags && (menuFlags.systemMenuOpen || menuFlags.saveLoadModalOpen || menuFlags.infoModalOpen)));
+          container.classList.toggle('shift-summary-open', shiftSummaryOpen);
           if (anyOverlay) {
+            clearFocusAndInfotip();
             ctrlPointerHold.reset();
             if (document.exitPointerLock) {
               try { document.exitPointerLock(); } catch (_) { }
@@ -7166,6 +7218,7 @@
     }
 
     function closeAllGameplayModals(silent) {
+      try { if (uiState.shortageModalOpen && typeof closeShortageQtyModal === 'function') closeShortageQtyModal(); } catch (_) { }
       try { if (uiState.scannerModalOpen) closeScanner(true); } catch (_) { }
       try { if (uiState.overageDeliveryId && typeof exitOverageFlagMode === 'function') exitOverageFlagMode(true); } catch (_) { }
       try { if (uiState.bolModalOpen) closeWarehouseBol(); } catch (_) { }
@@ -7180,6 +7233,19 @@
         try { if (typeof window.DSDReceipts.closeTrashCanDialog === 'function') window.DSDReceipts.closeTrashCanDialog(true); } catch (_) { }
         try { if (typeof window.DSDReceipts.closeHandReceiptDialog === 'function') window.DSDReceipts.closeHandReceiptDialog(true); } catch (_) { }
       }
+      if (window.DSDGame && typeof window.DSDGame.closeAllCommandBarPopovers === 'function') {
+        try { window.DSDGame.closeAllCommandBarPopovers(null); } catch (_) { }
+      }
+      if (alertTimeout) {
+        clearTimeout(alertTimeout);
+        alertTimeout = null;
+      }
+      if (notifyTimeout) {
+        clearTimeout(notifyTimeout);
+        notifyTimeout = null;
+      }
+      if (alertBanner) alertBanner.style.display = 'none';
+      if (notifyBanner) notifyBanner.style.display = 'none';
       if (!silent) {
         try { updateLockHintDisplay(); } catch (_) { }
       }

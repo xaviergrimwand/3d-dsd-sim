@@ -221,8 +221,17 @@
     }
   }
 
+  function isShiftSummaryBlocking() {
+    return Boolean(global.DSDGame && typeof global.DSDGame.isShiftSummaryOpen === 'function' && global.DSDGame.isShiftSummaryOpen());
+  }
+
+  function clearLiveStack() {
+    if (!dom.wrap) cacheDom();
+    if (dom.liveStack) dom.liveStack.innerHTML = '';
+  }
+
   function spawnLiveToast(entry) {
-    if (!dom.liveStack || isOpen) return;
+    if (!dom.liveStack || isOpen || isShiftSummaryBlocking()) return;
     const el = document.createElement('div');
     el.className = `hud-msg-toast ${prioCss(entry.priority)}`;
     el.innerHTML = `<span>${formatMessageHtml(entry.text)}</span><span class="hud-msg-toast-time">${escapeHtml(entry.time)}</span>`;
@@ -340,6 +349,7 @@
     push,
     toggle,
     setOpen,
+    clearLiveStack,
     clearSession,
     isOpen: () => isOpen,
     getHistory: () => history.slice(),

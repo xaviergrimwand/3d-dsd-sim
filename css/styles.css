@@ -2983,7 +2983,7 @@ html.ui-h-le-560 .rdc-date-row {
   inset: 0;
   background: rgba(2, 6, 23, 0.84);
   backdrop-filter: blur(6px);
-  z-index: 60;
+  z-index: 85;
   align-items: center;
   justify-content: center;
   padding: 16px;
@@ -5802,7 +5802,7 @@ html.ui-w-le-767.ui-portrait #game-container.scanner-open .scanner-device {
   }
 
 
-/* Hide active gameplay HUD cleanly while Splash Main Menu is active */
+/* Hide active gameplay HUD cleanly while Splash Main Menu or Shift Summary is active */
 #game-container.main-menu-open #top-hud,
 #game-container.main-menu-open #top-clock-cluster,
 #game-container.main-menu-open #retro-digital-clock,
@@ -5812,7 +5812,25 @@ html.ui-w-le-767.ui-portrait #game-container.scanner-open .scanner-device {
 #game-container.main-menu-open #lock-hint,
 #game-container.main-menu-open #mobile-controls,
 #game-container.main-menu-open #reticle,
-#game-container.main-menu-open #printed-receipt-hud {
+#game-container.main-menu-open #printed-receipt-hud,
+#game-container.shift-summary-open #top-hud,
+#game-container.shift-summary-open #top-clock-cluster,
+#game-container.shift-summary-open #retro-digital-clock,
+#game-container.shift-summary-open #minimap-container,
+#game-container.shift-summary-open #pending-deliveries-panel,
+#game-container.shift-summary-open #door-lights-panel,
+#game-container.shift-summary-open #pause-menu-btn,
+#game-container.shift-summary-open #hitch-status-card,
+#game-container.shift-summary-open #bottom-left-controls,
+#game-container.shift-summary-open #lock-hint,
+#game-container.shift-summary-open #mobile-controls,
+#game-container.shift-summary-open #reticle,
+#game-container.shift-summary-open #printed-receipt-hud,
+#game-container.shift-summary-open #overage-mode-pill,
+#game-container.shift-summary-open #alert-banner,
+#game-container.shift-summary-open #notify-banner,
+#game-container.shift-summary-open #live-fps-hud,
+#game-container.shift-summary-open #tutorial-overlay-root {
   display: none !important;
 }
 
@@ -6936,9 +6954,11 @@ html.ui-w-le-767.ui-portrait #game-container.scanner-open .scanner-device {
   display: none !important;
 }
 
-/* Hide Command Bar extras cleanly on Main Menu */
+/* Hide Command Bar extras cleanly on Main Menu & Shift Summary */
 #game-container.main-menu-open #command-ribbon-bg,
-#game-container.main-menu-open #hud-msg-center {
+#game-container.main-menu-open #hud-msg-center,
+#game-container.shift-summary-open #command-ribbon-bg,
+#game-container.shift-summary-open #hud-msg-center {
   display: none !important;
 }
 
@@ -8911,6 +8931,7 @@ html.ui-h-le-560 #mobile-btn-dock .touch-btn { min-width: 92px; height: 34px; pa
 
 #game-container.main-menu-open #hud-infotip,
 #game-container.system-menu-open #hud-infotip,
+#game-container.shift-summary-open #hud-infotip,
 #game-container:has(#terminal-modal.active, #bol-modal.active, #door-queue-modal.active, #trash-receipt-modal.active, #hand-receipt-modal.active, #shortage-qty-modal.active, #pause-menu-overlay.active, #shift-summary-modal.active, #save-load-modal.active, #menu-info-modal.active, #game-alert-modal.active) #hud-infotip {
   display: none !important;
 }

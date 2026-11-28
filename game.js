@@ -12,7 +12,7 @@
    * - .XX     : minor milestone (2 digits)
    * - -XXXX   : incremental patches / bug fixes (4 digits)
    */
-  const GAME_VERSION = 'v0.1.05-0002';
+  const GAME_VERSION = 'v0.1.05-0003';
   global.DSD_GAME_VERSION = GAME_VERSION;
 
   const state = {
@@ -401,6 +401,14 @@
     }
   }
 
+  function setSummaryModalVisible(visible) {
+    const modal = state.dom && state.dom.summaryModal;
+    if (!modal) return;
+    const show = Boolean(visible);
+    modal.style.display = show ? 'flex' : 'none';
+    if (modal.classList) modal.classList.toggle('active', show);
+  }
+
   function endShift(reason) {
     if (state.shiftSummaryOpen) return;
     state.shiftSummaryOpen = true;
@@ -424,9 +432,7 @@
     const summary = global.ShiftStats.computeShiftSummary(unfinished);
     renderShiftSummary(summary, reason || 'timeclock');
 
-    if (state.dom.summaryModal) {
-      state.dom.summaryModal.style.display = 'flex';
-    }
+    setSummaryModalVisible(true);
     syncClockPauseFlag();
     if (typeof state.hooks.playSuccessChime === 'function') {
       state.hooks.playSuccessChime();
@@ -446,21 +452,19 @@
       state.hooks.playButtonClick();
     }
     const advanced = global.ShiftClock.advanceWorkday();
+
+    global.ShiftStats.resetDailyStats();
+    state.shiftSummaryOpen = false;
+    state.noonPunchOutNotified = false;
+    setSummaryModalVisible(false);
+    global.ShiftClock.setPaused(false);
+    syncClockPauseFlag();
+
     if (!advanced) {
       if (typeof state.hooks.showNotification === 'function') {
         state.hooks.showNotification('ALL 21 WORKING DAYS OF FEBRUARY 1996 COMPLETED! Starting new month.');
       }
       global.ShiftClock.init();
-    }
-
-    global.ShiftStats.resetDailyStats();
-    state.shiftSummaryOpen = false;
-    state.noonPunchOutNotified = false;
-    global.ShiftClock.setPaused(false);
-    syncClockPauseFlag();
-
-    if (state.dom.summaryModal) {
-      state.dom.summaryModal.style.display = 'none';
     }
 
     state.hooks.onResetShift.forEach((fn) => {
@@ -692,6 +696,14 @@
   function syncClockPauseFlag() {
     if (isModalOpen()) {
       closeAllCommandBarPopovers(null);
+      const infotipEl = typeof document !== 'undefined' ? document.getElementById('hud-infotip') : null;
+      if (infotipEl) {
+        if (global.InfotipRenderer && typeof global.InfotipRenderer.renderToElement === 'function') {
+          global.InfotipRenderer.renderToElement(infotipEl, null);
+        } else {
+          infotipEl.style.display = 'none';
+        }
+      }
     }
     if (global.ShiftClock && typeof global.ShiftClock.setSystemPaused === 'function') {
       global.ShiftClock.setSystemPaused(isSystemPaused());
@@ -810,9 +822,7 @@
     state.infoModalOpen = false;
     state.mainMenuOpen = false;
     state.noonPunchOutNotified = false;
-    if (state.dom.summaryModal) {
-      state.dom.summaryModal.style.display = 'none';
-    }
+    setSummaryModalVisible(false);
     if (global.DSDTutorial && typeof global.DSDTutorial.stop === 'function') {
       try { global.DSDTutorial.stop(); } catch (_) { }
     }
@@ -839,9 +849,7 @@
     state.infoModalOpen = false;
     state.mainMenuOpen = false;
     state.noonPunchOutNotified = false;
-    if (state.dom.summaryModal) {
-      state.dom.summaryModal.style.display = 'none';
-    }
+    setSummaryModalVisible(false);
     if (typeof state.hooks.onTutorialStart === 'function') {
       state.hooks.onTutorialStart({ tutorialMode: true, tutorialScript: state.tutorialScript, startChapter: o.startChapter });
     } else {
@@ -893,9 +901,7 @@
     state.saveLoadModalOpen = false;
     state.infoModalOpen = false;
     state.mainMenuOpen = true;
-    if (state.dom.summaryModal) {
-      state.dom.summaryModal.style.display = 'none';
-    }
+    setSummaryModalVisible(false);
     syncClockPauseFlag();
   }
 
@@ -907,9 +913,7 @@
     state.saveLoadModalOpen = false;
     state.infoModalOpen = false;
     state.mainMenuOpen = false;
-    if (state.dom.summaryModal) {
-      state.dom.summaryModal.style.display = 'none';
-    }
+    setSummaryModalVisible(false);
     if (global.ShiftClock) {
       global.ShiftClock.setPaused(false);
     }
