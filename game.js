@@ -12,7 +12,7 @@
    * - .XX     : minor milestone (2 digits)
    * - -XXXX   : incremental patches / bug fixes (4 digits)
    */
-  const GAME_VERSION = 'v0.1.05-0003';
+  const GAME_VERSION = 'v0.1.05-0004';
   global.DSD_GAME_VERSION = GAME_VERSION;
 
   const state = {
@@ -82,13 +82,47 @@
       summaryModal: document.getElementById('shift-summary-modal'),
       summarySubtitle: document.getElementById('summary-shift-subtitle'),
       summaryRank: document.getElementById('summary-shift-rank'),
+      summaryRowSd: document.getElementById('summary-row-sd'),
+      summarySdRatio: document.getElementById('summary-sd-ratio'),
+      summarySdStatus: document.getElementById('summary-sd-status'),
       summaryVendors: document.getElementById('summary-vendors-val'),
-      summaryTrucks: document.getElementById('summary-trucks-val'),
-      summaryNightDrops: document.getElementById('summary-nightdrops-val'),
+      summaryRowVt: document.getElementById('summary-row-vt'),
+      summaryVtRatio: document.getElementById('summary-vt-ratio'),
+      summaryVtStatus: document.getElementById('summary-vt-status'),
+      summaryVtVal: document.getElementById('summary-vt-val'),
+      summaryRowWh: document.getElementById('summary-row-wh'),
+      summaryWhRatio: document.getElementById('summary-wh-ratio'),
+      summaryWhStatus: document.getElementById('summary-wh-status'),
+      summaryWhVal: document.getElementById('summary-wh-val'),
+      summaryRowTs: document.getElementById('summary-row-ts'),
+      summaryTsRatio: document.getElementById('summary-ts-ratio'),
+      summaryTsStatus: document.getElementById('summary-ts-status'),
       summaryTasks: document.getElementById('summary-tasks-val'),
-      summaryChecklist: document.getElementById('summary-checklist-val'),
+      summaryRowCl: document.getElementById('summary-row-cl'),
+      summaryClRatio: document.getElementById('summary-cl-ratio'),
+      summaryClStatus: document.getElementById('summary-cl-status'),
+      summaryClVal: document.getElementById('summary-cl-val'),
+      summaryRowOs: document.getElementById('summary-row-os'),
+      summaryOsRatio: document.getElementById('summary-os-ratio'),
+      summaryOsStatus: document.getElementById('summary-os-status'),
+      summaryOsVal: document.getElementById('summary-os-val'),
+      summaryRowInv: document.getElementById('summary-row-inv'),
+      summaryInvRatio: document.getElementById('summary-inv-ratio'),
+      summaryInvStatus: document.getElementById('summary-inv-status'),
+      summaryInvVal: document.getElementById('summary-inv-val'),
+      summaryRowFile: document.getElementById('summary-row-file'),
+      summaryFileRatio: document.getElementById('summary-file-ratio'),
+      summaryFileStatus: document.getElementById('summary-file-status'),
+      summaryFileVal: document.getElementById('summary-file-val'),
+      summaryNdRatio: document.getElementById('summary-nd-ratio'),
+      summaryNightDrops: document.getElementById('summary-nightdrops-val'),
+      summaryRecRatio: document.getElementById('summary-rec-ratio'),
+      summaryRecVal: document.getElementById('summary-rec-val'),
+      summarySupRatio: document.getElementById('summary-sup-ratio'),
+      summarySupVal: document.getElementById('summary-sup-val'),
       summaryCompliance: document.getElementById('summary-compliance-val'),
       summaryErrors: document.getElementById('summary-errors-val'),
+      summaryBreakdownSub: document.getElementById('summary-score-breakdown-sub'),
       summaryTotal: document.getElementById('summary-total-val'),
       summaryWarnings: document.getElementById('summary-unfinished-list'),
       nextShiftBtn: document.getElementById('btn-next-shift')
@@ -113,8 +147,10 @@
     if (valEl.dataset.count !== remStr || valEl.textContent !== text) {
       valEl.textContent = text;
       valEl.dataset.count = remStr;
-      const cell = valEl.closest ? valEl.closest('.rem-cell') : valEl.parentElement;
-      if (cell) cell.classList.toggle('is-done', done);
+    }
+    const cell = valEl.closest ? valEl.closest('.rem-cell') : valEl.parentElement;
+    if (cell && cell.classList.contains('is-done') !== done) {
+      cell.classList.toggle('is-done', done);
     }
   }
 
@@ -339,11 +375,158 @@
     }
   }
 
+  function collectShiftSummaryCounts(st) {
+    const stats = st || {};
+    const rows = (global.WarehouseTrucks && typeof global.WarehouseTrucks.getScheduleRows === 'function')
+      ? global.WarehouseTrucks.getScheduleRows()
+      : [];
+
+    const sdRows = rows.filter((r) => r && r.type === 'sidedoor');
+    const sdTotal = sdRows.length > 0 ? sdRows.length : (Number(stats.vendorsProcessed) || 0);
+    const sdDone = sdRows.length > 0
+      ? sdRows.filter((r) => r.completed || r.refused).length
+      : (Number(stats.vendorsProcessed) || 0);
+
+    const vtRows = rows.filter((r) => r && r.type === 'vendor_truck');
+    const vtTotal = vtRows.length > 0 ? vtRows.length : (Number(stats.trucksProcessed) || 0);
+    const vtDone = vtRows.length > 0
+      ? vtRows.filter((r) => r.completed || r.refused).length
+      : (Number(stats.trucksProcessed) || 0);
+
+    const whRows = rows.filter((r) => r && r.type === 'warehouse');
+    const whTotal = whRows.length > 0 ? whRows.length : (Number(stats.warehouseTrucksProcessed) || 0);
+    const whDone = whRows.length > 0
+      ? whRows.filter((r) => r.completed).length
+      : (Number(stats.warehouseTrucksProcessed) || 0);
+
+    const allTasks = (global.DSDReceipts && typeof global.DSDReceipts.getHomeOfficeTasks === 'function')
+      ? global.DSDReceipts.getHomeOfficeTasks()
+      : [];
+    const activeTasks = allTasks.filter((t) => t && (t.released || t.status !== 'pending'));
+    const tsPending = (global.DSDReceipts && typeof global.DSDReceipts.getPendingHomeOfficeTaskCount === 'function')
+      ? global.DSDReceipts.getPendingHomeOfficeTaskCount()
+      : activeTasks.filter((t) => t.status === 'pending').length;
+    const tsTotal = activeTasks.length > 0 ? activeTasks.length : ((Number(stats.tasksCompleted) || 0) + tsPending);
+    const tsDone = activeTasks.length > 0
+      ? Math.max(0, activeTasks.length - tsPending)
+      : (Number(stats.tasksCompleted) || 0);
+
+    const clRem = (global.ClaimsTotes && typeof global.ClaimsTotes.getRemainingClaimsCount === 'function')
+      ? global.ClaimsTotes.getRemainingClaimsCount()
+      : 0;
+    const clTotal = (global.ClaimsTotes && typeof global.ClaimsTotes.getTotalClaimsCount === 'function')
+      ? global.ClaimsTotes.getTotalClaimsCount()
+      : clRem;
+    const clDone = Math.max(0, clTotal - clRem);
+
+    const racks = global.BackstockRacks;
+    const osTotal = (racks && typeof racks.getTotalOverstockCount === 'function')
+      ? racks.getTotalOverstockCount()
+      : 0;
+    const osSlotted = (racks && typeof racks.getSlottedOverstockCount === 'function')
+      ? racks.getSlottedOverstockCount()
+      : 0;
+    const osRem = (racks && typeof racks.getUnslottedOverstockCount === 'function')
+      ? racks.getUnslottedOverstockCount()
+      : Math.max(0, osTotal - osSlotted);
+    const osDone = osTotal > 0 ? Math.max(0, osTotal - osRem) : (stats.backstockPutAway ? 1 : 0);
+    const osTarget = osTotal > 0 ? osTotal : (stats.backstockPutAway ? 1 : 0);
+
+    const invSum = (racks && typeof racks.getInventorySummary === 'function')
+      ? racks.getInventorySummary()
+      : { totalPlaced: 0, auditedCases: 0, missedPlaced: 0, unplacedInventoryCases: 0 };
+    const invTarget = Math.max(Number(invSum.totalPlaced) || 0, osTotal);
+    const invAudited = Math.max(0, Number(invSum.auditedCases) || 0);
+    const invDone = invTarget > 0
+      ? Math.min(invTarget, stats.backstockInventoried && invAudited === 0 ? invTarget : invAudited)
+      : (stats.backstockInventoried ? 1 : 0);
+    const invDenom = invTarget > 0 ? invTarget : (stats.backstockInventoried ? 1 : 0);
+
+    const fileDone = stats.filingDone ? 1 : 0;
+
+    const ndPending = (global.DSDReceipts && typeof global.DSDReceipts.getOutstandingNightDropCount === 'function')
+      ? global.DSDReceipts.getOutstandingNightDropCount()
+      : 0;
+    const ndRawTotal = (global.DSDReceipts && typeof global.DSDReceipts.getTotalNightDropCount === 'function')
+      ? global.DSDReceipts.getTotalNightDropCount()
+      : 0;
+    const ndTotal = ndRawTotal > 0 ? ndRawTotal : ((Number(stats.nightDropsProcessed) || 0) + ndPending);
+    const ndDone = Math.max(0, ndTotal - ndPending);
+
+    const recPending = (global.ClaimsTotes && typeof global.ClaimsTotes.getPendingRecallCount === 'function')
+      ? global.ClaimsTotes.getPendingRecallCount()
+      : 0;
+    const recDone = Number(stats.recallsCompleted) || 0;
+    const recTotal = recDone + recPending;
+
+    const supTotal = (racks && typeof racks.getTotalSupplyCasesCount === 'function')
+      ? racks.getTotalSupplyCasesCount()
+      : 0;
+    const supRem = (racks && typeof racks.getUnplacedSupplyCasesCount === 'function')
+      ? racks.getUnplacedSupplyCasesCount()
+      : 0;
+    const supDone = supTotal > 0 ? Math.max(0, supTotal - supRem) : (stats.suppliesCompleted ? 1 : 0);
+    const supTarget = supTotal > 0 ? supTotal : (stats.suppliesCompleted ? 1 : 0);
+
+    return {
+      sd: { done: sdDone, total: sdTotal, completed: sdTotal === 0 || sdDone >= sdTotal },
+      vt: { done: vtDone, total: vtTotal, completed: vtTotal === 0 || vtDone >= vtTotal },
+      wh: { done: whDone, total: whTotal, completed: whTotal === 0 || whDone >= whTotal },
+      ts: { done: tsDone, total: tsTotal, completed: tsTotal === 0 || tsDone >= tsTotal },
+      cl: { done: clDone, total: clTotal, completed: clTotal === 0 ? Boolean(stats.claimsAllDone || clRem === 0) : clDone >= clTotal },
+      os: { done: osDone, total: osTarget, completed: Boolean(stats.backstockPutAway) || osTarget === 0 || osDone >= osTarget },
+      inv: { done: invDone, total: invDenom, completed: Boolean(stats.backstockInventoried) || (invDenom > 0 && invDone >= invDenom && osRem === 0) },
+      file: { done: fileDone, total: 1, completed: Boolean(stats.filingDone) },
+      nd: { done: ndDone, total: ndTotal, completed: ndTotal === 0 || ndDone >= ndTotal },
+      rec: { done: recDone, total: recTotal, completed: recTotal === 0 || recDone >= recTotal },
+      sup: { done: supDone, total: supTarget, completed: Boolean(stats.suppliesCompleted) || supTarget === 0 || supDone >= supTarget }
+    };
+  }
+
+  function updateSummaryRowDisplay(rowEl, ratioEl, statusEl, ptsEl, info, ptsVal, options) {
+    const opts = options || {};
+    const score = Math.round(Number(ptsVal) || 0);
+    const done = Math.max(0, Number(info && info.done) || 0);
+    const total = Math.max(0, Number(info && info.total) || 0);
+    const isComplete = Boolean(info && info.completed);
+    const isNone = total === 0 && !opts.binary;
+
+    if (ratioEl) {
+      ratioEl.textContent = done + '/' + total;
+    }
+    if (statusEl) {
+      statusEl.classList.remove('is-ok', 'is-miss', 'is-na');
+      if (isNone && !isComplete) {
+        statusEl.textContent = '— NONE';
+        statusEl.classList.add('is-na');
+      } else if (isNone && isComplete) {
+        statusEl.textContent = '✓ NONE';
+        statusEl.classList.add('is-na');
+      } else if (isComplete) {
+        statusEl.textContent = opts.okLabel || '✓ DONE';
+        statusEl.classList.add('is-ok');
+      } else {
+        const left = Math.max(0, total - done);
+        statusEl.textContent = opts.missLabel || (left > 0 ? ('✗ ' + left + ' LEFT') : '✗');
+        statusEl.classList.add('is-miss');
+      }
+    }
+    if (rowEl) {
+      rowEl.classList.toggle('is-complete', !isNone && isComplete);
+      rowEl.classList.toggle('is-incomplete', !isNone && !isComplete);
+    }
+    if (ptsEl) {
+      ptsEl.textContent = '+' + score;
+      ptsEl.classList.toggle('is-zero', score <= 0);
+    }
+  }
+
   function renderShiftSummary(summary, reason) {
     const d = state.dom;
     const snap = global.ShiftClock.getTimeSnapshot();
-    const b = summary.breakdown;
-    const st = summary.stats;
+    const b = summary.breakdown || {};
+    const st = summary.stats || {};
+    const counts = collectShiftSummaryCounts(st);
 
     if (d.summarySubtitle) {
       let reasonText = 'SHIFT CONCLUDED (' + snap.formatted12h + ')';
@@ -359,20 +542,29 @@
       d.summaryRank.textContent = summary.rank.label;
       d.summaryRank.style.color = summary.rank.color;
     }
-    if (d.summaryVendors) d.summaryVendors.textContent = st.vendorsProcessed + ' (+' + b.vendorsScore + ')';
-    if (d.summaryTrucks) d.summaryTrucks.textContent = (st.trucksProcessed + st.warehouseTrucksProcessed) + ' (+' + b.trucksScore + ')';
-    if (d.summaryNightDrops) d.summaryNightDrops.textContent = st.nightDropsProcessed + ' (+' + b.nightDropScore + ')';
-    if (d.summaryTasks) d.summaryTasks.textContent = (st.tasksCompleted + st.recallsCompleted) + ' (+' + b.tasksScore + ')';
-    if (d.summaryChecklist) {
-      const checks = [
-        st.filingDone ? 'Filing ✓' : 'Filing ✗',
-        st.backstockPutAway ? 'Putaway ✓' : 'Putaway ✗',
-        st.backstockInventoried ? 'Audit ✓' : 'Audit ✗'
-      ].join(' · ');
-      d.summaryChecklist.textContent = checks + ' (+' + b.checklistScore + ')';
+
+    updateSummaryRowDisplay(d.summaryRowSd, d.summarySdRatio, d.summarySdStatus, d.summaryVendors, counts.sd, b.vendorsScore);
+    updateSummaryRowDisplay(d.summaryRowVt, d.summaryVtRatio, d.summaryVtStatus, d.summaryVtVal, counts.vt, b.truckScore !== undefined ? b.truckScore : b.trucksScore);
+    updateSummaryRowDisplay(d.summaryRowWh, d.summaryWhRatio, d.summaryWhStatus, d.summaryWhVal, counts.wh, b.warehouseScore);
+    updateSummaryRowDisplay(d.summaryRowTs, d.summaryTsRatio, d.summaryTsStatus, d.summaryTasks, counts.ts, b.taskOnlyScore !== undefined ? b.taskOnlyScore : b.tasksScore);
+    updateSummaryRowDisplay(d.summaryRowCl, d.summaryClRatio, d.summaryClStatus, d.summaryClVal, counts.cl, b.claimsScore);
+    updateSummaryRowDisplay(d.summaryRowOs, d.summaryOsRatio, d.summaryOsStatus, d.summaryOsVal, counts.os, b.backstockPlacedScore);
+    updateSummaryRowDisplay(d.summaryRowInv, d.summaryInvRatio, d.summaryInvStatus, d.summaryInvVal, counts.inv, b.backstockInvScore);
+    updateSummaryRowDisplay(d.summaryRowFile, d.summaryFileRatio, d.summaryFileStatus, d.summaryFileVal, counts.file, b.filingScore, {
+      binary: true,
+      okLabel: '✓ FILED',
+      missLabel: '✗ PENDING'
+    });
+
+    updateSummaryRowDisplay(null, d.summaryNdRatio, null, d.summaryNightDrops, counts.nd, b.nightDropScore);
+    updateSummaryRowDisplay(null, d.summaryRecRatio, null, d.summaryRecVal, counts.rec, b.recallScore);
+    updateSummaryRowDisplay(null, d.summarySupRatio, null, d.summarySupVal, counts.sup, b.suppliesScore);
+
+    if (d.summaryCompliance) d.summaryCompliance.textContent = '-' + (b.compliancePenalty || 0) + ' pts';
+    if (d.summaryErrors) d.summaryErrors.textContent = '-' + (b.operationalErrorsPenalty || 0) + ' pts';
+    if (d.summaryBreakdownSub) {
+      d.summaryBreakdownSub.textContent = 'Earned +' + (summary.totalPositive || 0) + ' · Deductions -' + (summary.totalNegative || 0);
     }
-    if (d.summaryCompliance) d.summaryCompliance.textContent = '-' + b.compliancePenalty + ' pts';
-    if (d.summaryErrors) d.summaryErrors.textContent = '-' + b.operationalErrorsPenalty + ' pts';
     if (d.summaryTotal) {
       d.summaryTotal.textContent = summary.totalScore + ' pts';
       d.summaryTotal.style.color = summary.totalScore >= 0 ? '#22c55e' : '#ef4444';
@@ -949,6 +1141,7 @@
     getVersion: () => GAME_VERSION,
     init: init,
     updateHud: updateHud,
+    renderShiftSummary: renderShiftSummary,
     endShift: endShift,
     punchOutAtTimeclock: punchOutAtTimeclock,
     startNextShift: startNextShift,

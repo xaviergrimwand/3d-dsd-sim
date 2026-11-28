@@ -2819,12 +2819,32 @@
         if (res.removed) {
           playBeep();
           setScannerMessage('ZEROED @ ' + res.binLabel, 'warn');
+          if (!inv.finalized && getStats()) {
+            const afterZeroSum = getBackstockInventorySummary();
+            if (afterZeroSum.missedPlaced > 0 || afterZeroSum.totalPlaced === 0) {
+              getStats().setFlag('backstockInventoried', false);
+            }
+          }
         } else {
           playSuccess();
           setScannerMessage(
             signedQty < 0 ? ('ADJ ' + signedQty + 'u -> ' + res.auditedQty + 'u') : ('OK ' + res.auditedQty + 'u @ ' + res.binLabel),
             'ok'
           );
+          const invSum = getBackstockInventorySummary();
+          if (
+            invSum.totalPlaced > 0 &&
+            invSum.missedPlaced === 0 &&
+            invSum.unplacedInventoryCases === 0 &&
+            getStats()
+          ) {
+            getStats().setFlag('backstockPutAway', true);
+            getStats().setFlag('backstockInventoried', true);
+            if (!inv.finalized && !inv.allAuditedNotified) {
+              inv.allAuditedNotified = true;
+              notify('[[ico:clipboard]] All binned backstock cases audited! Press [+] then [ENT] on scanner to lock audit report.', 3600);
+            }
+          }
         }
       }
     } else {

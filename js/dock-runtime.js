@@ -1636,6 +1636,43 @@
       return true;
     }
 
+    function syncBackstockCompletionFlags() {
+      const racks = window.BackstockRacks;
+      const stats = window.ShiftStats;
+      if (!racks) {
+        return { unplacedBackstock: 0, uninventoriedBackstock: 0, unplacedSupplies: 0 };
+      }
+
+      const totalSup = typeof racks.getTotalSupplyCasesCount === 'function' ? racks.getTotalSupplyCasesCount() : 0;
+      const unplacedSup = typeof racks.getUnplacedSupplyCasesCount === 'function' ? racks.getUnplacedSupplyCasesCount() : 0;
+      if (stats && totalSup > 0 && unplacedSup === 0) {
+        stats.setFlag('suppliesCompleted', true);
+      }
+
+      const totalOs = typeof racks.getTotalOverstockCount === 'function' ? racks.getTotalOverstockCount() : 0;
+      const unplacedOs = typeof racks.getUnslottedOverstockCount === 'function' ? racks.getUnslottedOverstockCount() : 0;
+      if (stats && totalOs > 0 && unplacedOs === 0) {
+        stats.setFlag('backstockPutAway', true);
+      }
+
+      const invSum = typeof racks.getInventorySummary === 'function'
+        ? racks.getInventorySummary()
+        : { totalPlaced: 0, auditedCases: 0, missedPlaced: 0, unplacedInventoryCases: 0, finalized: false };
+      if (stats && invSum.totalPlaced > 0 && invSum.missedPlaced === 0 && invSum.unplacedInventoryCases === 0 && unplacedOs === 0) {
+        stats.setFlag('backstockPutAway', true);
+        stats.setFlag('backstockInventoried', true);
+      }
+      const uninventoried = unplacedOs === 0
+        ? (invSum.missedPlaced || 0)
+        : ((invSum.missedPlaced || 0) + (invSum.unplacedInventoryCases || 0));
+
+      return {
+        unplacedBackstock: unplacedOs,
+        uninventoriedBackstock: uninventoried,
+        unplacedSupplies: unplacedSup
+      };
+    }
+
     function handleBackstockInteract(fromPointerClick, clientX, clientY) {
       if (!window.BackstockRacks) return false;
       if (isBlockingModalOpen() || uiState.invoiceModalOpen || uiState.overageDeliveryId) return false;
@@ -1660,15 +1697,14 @@
           if (res) {
             SoundSystem.playDropSound();
             if (preview.type !== 'pallet' && preview.slot) {
-              if (
-                preview.slot.rackId === 'claims_steel' &&
-                typeof window.BackstockRacks.isSupplyCase === 'function' &&
-                window.BackstockRacks.isSupplyCase(res.caseRec) &&
-                typeof window.BackstockRacks.getUnplacedSupplyCasesCount === 'function' &&
-                window.BackstockRacks.getUnplacedSupplyCasesCount() === 0
-              ) {
-                if (window.ShiftStats) window.ShiftStats.setFlag('suppliesCompleted', true);
+              const isSup = typeof window.BackstockRacks.isSupplyCase === 'function' && window.BackstockRacks.isSupplyCase(res.caseRec);
+              const prevStats = window.ShiftStats ? window.ShiftStats.getStats() : {};
+              syncBackstockCompletionFlags();
+              const nextStats = window.ShiftStats ? window.ShiftStats.getStats() : {};
+              if (isSup && !prevStats.suppliesCompleted && nextStats.suppliesCompleted) {
                 showNotification('✓ All Dept 60 supplies stocked on Claims Steel!', 'status');
+              } else if (!isSup && !prevStats.backstockPutAway && nextStats.backstockPutAway) {
+                showNotification('✓ All backstock overstock cases binned on steel racks!', 'status');
               }
             }
             return true;
@@ -6913,6 +6949,7 @@
           }
         },
         getUnfinishedWork: () => {
+          const bsState = syncBackstockCompletionFlags();
           const insideSessions = DeliverySystem.sessions.filter((s) => s.state !== 'LEAVING');
           const whSummary = (window.WarehouseTrucks && typeof window.WarehouseTrucks.getUnfinishedSummary === 'function')
             ? window.WarehouseTrucks.getUnfinishedSummary()
@@ -6922,9 +6959,9 @@
             outstandingSideDoor: insideSessions.filter((s) => s.delivery.type === 'sidedoor').length,
             outstandingTrucks: insideSessions.filter((s) => s.delivery.type === 'vendor_truck').length,
             outstandingWarehouse: Math.max(whSummary.outstandingWarehouse || 0, whSessionIds.size),
-            unplacedSupplies: (window.BackstockRacks && typeof window.BackstockRacks.getUnplacedSupplyCasesCount === 'function')
-              ? window.BackstockRacks.getUnplacedSupplyCasesCount()
-              : 0,
+            unplacedSupplies: bsState.unplacedSupplies,
+            unplacedBackstock: bsState.unplacedBackstock,
+            uninventoriedBackstock: bsState.uninventoriedBackstock,
             unclaimedItems: (window.ClaimsTotes && typeof window.ClaimsTotes.getRemainingClaimsCount === 'function')
               ? window.ClaimsTotes.getRemainingClaimsCount()
               : 0,

@@ -4992,6 +4992,9 @@
     getOutstandingNightDropCount() {
       return state.nightDropInvoices.length;
     },
+    getTotalNightDropCount() {
+      return state.nightDropInvoices.length + state.resolvedNightDrops.length;
+    },
     getPendingHomeOfficeTaskCount,
     getHomeOfficeTasks() {
       return state.homeOfficeTasks.slice();

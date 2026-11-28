@@ -2416,6 +2416,14 @@
     getOpenToteItemMeshes: getOpenToteItemMeshes,
     getReceptacleHitMeshes: getReceptacleHitMeshes,
     getRemainingClaimsCount: getRemainingClaimsCount,
+    getTotalClaimsCount: () => {
+      let total = 0;
+      state.totes.forEach((t) => {
+        if (!t || t.isRed || !Array.isArray(t.items)) return;
+        total += t.items.length;
+      });
+      return total;
+    },
     getRemainingClaimsList: getRemainingClaimsList,
     getAllTotes: () => state.totes.slice(),
     getOpenTotes: () => state.totes.filter((t) => t && t.isOpen),

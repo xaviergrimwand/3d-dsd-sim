@@ -208,7 +208,7 @@
           </span>
         </div>
         <div class="rem-table" role="grid" aria-label="Remaining work categories">
-          <div class="rem-cell rem-cat-sd" role="gridcell" data-legend="Side-Door Vendors"
+          <div class="rem-cell rem-cat-sd is-done" role="gridcell" data-legend="Side-Door Vendors"
             aria-label="Unprocessed Side-Door Vendors" title="Unprocessed Side-Door Vendors">
             <span class="rem-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
                 <path
@@ -217,7 +217,7 @@
               </svg></span>
             <span class="rem-v" id="hud-rem-sd" data-count="0">✓</span>
           </div>
-          <div class="rem-cell rem-cat-vt" role="gridcell" data-legend="Vendor Trucks"
+          <div class="rem-cell rem-cat-vt is-done" role="gridcell" data-legend="Vendor Trucks"
             aria-label="Unprocessed Truck Vendors" title="Unprocessed Truck Vendors">
             <span class="rem-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
                 <path d="M1 3.5h8.8V11H1V3.5zm9.6 2h2.5l1.9 2.2V11h-4.4V5.5z" />
@@ -226,7 +226,7 @@
               </svg></span>
             <span class="rem-v" id="hud-rem-vt" data-count="0">✓</span>
           </div>
-          <div class="rem-cell rem-cat-wh" role="gridcell" data-legend="Warehouse Trucks"
+          <div class="rem-cell rem-cat-wh is-done" role="gridcell" data-legend="Warehouse Trucks"
             aria-label="Unprocessed Warehouse Trucks" title="Unprocessed Warehouse Trucks">
             <span class="rem-ico" aria-hidden="true"><svg viewBox="0 0 22 16" fill="currentColor">
                 <path d="M0.5 2h13.3v9H0.5V2zm14.3 2.2h3.9l2.6 2.8V11h-6.5V4.2zm-1.1 5.3h1.3v1.2h-1.3V9.5z" />
@@ -236,7 +236,7 @@
               </svg></span>
             <span class="rem-v" id="hud-rem-wh" data-count="0">✓</span>
           </div>
-          <div class="rem-cell rem-cat-ts" role="gridcell" data-legend="Home Office Tasks"
+          <div class="rem-cell rem-cat-ts is-done" role="gridcell" data-legend="Home Office Tasks"
             aria-label="Remaining Home Office Tasks" title="Remaining Home Office Tasks">
             <span class="rem-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
                 <path
@@ -244,7 +244,7 @@
               </svg></span>
             <span class="rem-v" id="hud-rem-ts" data-count="0">✓</span>
           </div>
-          <div class="rem-cell rem-cat-cl" role="gridcell" data-legend="Claims Items Left"
+          <div class="rem-cell rem-cat-cl is-done" role="gridcell" data-legend="Claims Items Left"
             aria-label="Remaining Claims Items" title="Remaining Claims Items">
             <span class="rem-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
                 <path
@@ -252,7 +252,7 @@
               </svg></span>
             <span class="rem-v" id="hud-rem-cl" data-count="0">✓</span>
           </div>
-          <div class="rem-cell rem-cat-os" role="gridcell" data-legend="Unslotted Overstock"
+          <div class="rem-cell rem-cat-os is-done" role="gridcell" data-legend="Unslotted Overstock"
             aria-label="Unslotted Overstock Cases" title="Unslotted Overstock Cases">
             <span class="rem-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
                 <path d="M5.2 2h5.6v4.6H5.2V2zM1.6 7.4h5.8V12H1.6V7.4zm7 0h5.8V12H8.6V7.4zM1 12.8h14v1.5H1v-1.5z" />
@@ -963,7 +963,7 @@
           </button>
         </nav>
 
-        <div class="menu-footer-note" id="menu-version-footer" aria-label="Game Version">v0.1.05-0003</div>
+        <div class="menu-footer-note" id="menu-version-footer" aria-label="Game Version">v0.1.05-0004</div>
       </div>
     </div>
 
@@ -1093,30 +1093,213 @@
     <div id="shift-summary-modal">
       <div class="shift-summary-card">
         <div class="shift-summary-header">
-          <h2>SHIFT RECEIVING SUMMARY</h2>
-          <div class="shift-summary-subtitle" id="summary-shift-subtitle">THU FEB 01, 1996 (DAY 1/21)</div>
+          <div class="shift-summary-title-wrap">
+            <h2>SHIFT RECEIVING SUMMARY</h2>
+            <div class="shift-summary-subtitle" id="summary-shift-subtitle">THU FEB 01, 1996 (DAY 1/21)</div>
+          </div>
+          <div class="shift-summary-rank" id="summary-shift-rank">DOCK HAND</div>
         </div>
-        <div class="shift-summary-rank" id="summary-shift-rank">DOCK HAND</div>
-        <div class="shift-summary-rows">
-          <div class="shift-summary-row"><span>Side-Door Vendors</span><strong id="summary-vendors-val">0 (+0)</strong>
+        <div class="shift-summary-body">
+          <div class="shift-summary-section-hdr">
+            <span>WORK CHECKLIST</span>
+            <span class="shift-summary-cols-hint">COMPLETED / TARGET · SCORE</span>
           </div>
-          <div class="shift-summary-row"><span>Dock &amp; Warehouse Trucks</span><strong id="summary-trucks-val">0
-              (+0)</strong></div>
-          <div class="shift-summary-row"><span>Night Drops</span><strong id="summary-nightdrops-val">0 (+0)</strong>
+          <div class="shift-summary-rows" id="summary-primary-rows">
+            <div class="shift-summary-row ssr-cat-sd" id="summary-row-sd">
+              <span class="ssr-label-wrap">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
+                    <path
+                      d="M2 2.5h2.4l1.1 7.8h7.5v1.5H4.9l-.3-1.8H4.5L3.3 4H2V2.5zm4.5 1.5h4.2v2.4H6.5V4zm.3 3h5.4v2.3H6.8V7z" />
+                    <circle cx="5.2" cy="13.5" r="1.7" />
+                  </svg></span>
+                <span class="ssr-label">Side Door Vendors Received</span>
+              </span>
+              <span class="ssr-metrics">
+                <span class="ssr-ratio" id="summary-sd-ratio">0/0</span>
+                <span class="ssr-status" id="summary-sd-status">✓</span>
+                <strong class="ssr-pts" id="summary-vendors-val">+0</strong>
+              </span>
+            </div>
+            <div class="shift-summary-row ssr-cat-vt" id="summary-row-vt">
+              <span class="ssr-label-wrap">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M1 3.5h8.8V11H1V3.5zm9.6 2h2.5l1.9 2.2V11h-4.4V5.5z" />
+                    <circle cx="4" cy="12.5" r="1.6" />
+                    <circle cx="12.2" cy="12.5" r="1.6" />
+                  </svg></span>
+                <span class="ssr-label">Vendor Trucks Received</span>
+              </span>
+              <span class="ssr-metrics">
+                <span class="ssr-ratio" id="summary-vt-ratio">0/0</span>
+                <span class="ssr-status" id="summary-vt-status">✓</span>
+                <strong class="ssr-pts" id="summary-vt-val">+0</strong>
+              </span>
+            </div>
+            <div class="shift-summary-row ssr-cat-wh" id="summary-row-wh">
+              <span class="ssr-label-wrap">
+                <span class="ssr-ico ssr-ico-wide" aria-hidden="true"><svg viewBox="0 0 22 16" fill="currentColor">
+                    <path d="M0.5 2h13.3v9H0.5V2zm14.3 2.2h3.9l2.6 2.8V11h-6.5V4.2zm-1.1 5.3h1.3v1.2h-1.3V9.5z" />
+                    <circle cx="3.3" cy="12.7" r="1.55" />
+                    <circle cx="7.1" cy="12.7" r="1.55" />
+                    <circle cx="18" cy="12.7" r="1.55" />
+                  </svg></span>
+                <span class="ssr-label">Warehouse Trucks Unloaded</span>
+              </span>
+              <span class="ssr-metrics">
+                <span class="ssr-ratio" id="summary-wh-ratio">0/0</span>
+                <span class="ssr-status" id="summary-wh-status">✓</span>
+                <strong class="ssr-pts" id="summary-wh-val">+0</strong>
+              </span>
+            </div>
+            <div class="shift-summary-row ssr-cat-ts" id="summary-row-ts">
+              <span class="ssr-label-wrap">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
+                    <path
+                      d="M5.5 1.2h5v1.6h2.2V14.5H3.3V2.8h2.2V1.2zm1 1.1v1h3v-1h-3zM5 6.1v1.4h6V6.1H5zm0 2.7v1.4h6V8.8H5zm0 2.7v1.4h4.2v-1.4H5z" />
+                  </svg></span>
+                <span class="ssr-label">Home Office Tasks</span>
+              </span>
+              <span class="ssr-metrics">
+                <span class="ssr-ratio" id="summary-ts-ratio">0/0</span>
+                <span class="ssr-status" id="summary-ts-status">✓</span>
+                <strong class="ssr-pts" id="summary-tasks-val">+0</strong>
+              </span>
+            </div>
+            <div class="shift-summary-row ssr-cat-cl" id="summary-row-cl">
+              <span class="ssr-label-wrap">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
+                    <path
+                      d="M1.5 3h13v1.6h-13V3zm1.1 2.3h10.8l-1 8.9H3.6l-1-8.9zM7.2 6.6v3.7h1.6V6.6H7.2zm0 4.6v1.5h1.6v-1.5H7.2z" />
+                  </svg></span>
+                <span class="ssr-label">Claims Items Processed</span>
+              </span>
+              <span class="ssr-metrics">
+                <span class="ssr-ratio" id="summary-cl-ratio">0/0</span>
+                <span class="ssr-status" id="summary-cl-status">✓</span>
+                <strong class="ssr-pts" id="summary-cl-val">+0</strong>
+              </span>
+            </div>
+            <div class="shift-summary-row ssr-cat-os" id="summary-row-os">
+              <span class="ssr-label-wrap">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M5.2 2h5.6v4.6H5.2V2zM1.6 7.4h5.8V12H1.6V7.4zm7 0h5.8V12H8.6V7.4zM1 12.8h14v1.5H1v-1.5z" />
+                  </svg></span>
+                <span class="ssr-label">Overstock Cases Binned</span>
+              </span>
+              <span class="ssr-metrics">
+                <span class="ssr-ratio" id="summary-os-ratio">0/0</span>
+                <span class="ssr-status" id="summary-os-status">✗</span>
+                <strong class="ssr-pts" id="summary-os-val">+0</strong>
+              </span>
+            </div>
+            <div class="shift-summary-row ssr-cat-inv" id="summary-row-inv">
+              <span class="ssr-label-wrap">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
+                    <path
+                      d="M1.5 1.5h1.6v13H1.5v-13zm11.4 0h1.6v13h-1.6v-13zM3 5.5h10v1.4H3V5.5zm0 5.5h10v1.4H3V11zM4.2 2.4h3v2.5h-3V2.4zm4.2 0h3.4v2.5H8.4V2.4zM4.2 7.8h3.5v2.6H4.2V7.8zm4.4 0h3.2v2.6H8.6V7.8z" />
+                  </svg></span>
+                <span class="ssr-label">Backroom Inventory Audit</span>
+              </span>
+              <span class="ssr-metrics">
+                <span class="ssr-ratio" id="summary-inv-ratio">0/0</span>
+                <span class="ssr-status" id="summary-inv-status">✗</span>
+                <strong class="ssr-pts" id="summary-inv-val">+0</strong>
+              </span>
+            </div>
+            <div class="shift-summary-row ssr-cat-file" id="summary-row-file">
+              <span class="ssr-label-wrap">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor">
+                    <path
+                      d="M1.5 2.5h5.2l1.3 1.5h6.5v9.5h-13V2.5zm1.5 3v6.5h10V5.5H3zm2.2 1.8h5.6v1.2H5.2V7.3zm0 2.2h4v1.2h-4V9.5z" />
+                  </svg></span>
+                <span class="ssr-label">Paperwork Filed</span>
+              </span>
+              <span class="ssr-metrics">
+                <span class="ssr-ratio" id="summary-file-ratio">0/1</span>
+                <span class="ssr-status" id="summary-file-status">✗</span>
+                <strong class="ssr-pts" id="summary-file-val">+0</strong>
+              </span>
+            </div>
           </div>
-          <div class="shift-summary-row"><span>Receiving Tasks &amp; Recalls</span><strong id="summary-tasks-val">0
-              (+0)</strong></div>
-          <div class="shift-summary-row"><span>Facility Checklist</span><strong id="summary-checklist-val">Filing ✗ ·
-              Putaway ✗ · Audit ✗ (+0)</strong></div>
-          <div class="shift-summary-row"><span>Compliance &amp; End-of-Day Penalties</span><strong
-              id="summary-compliance-val" style="color: #f87171;">-0 pts</strong></div>
-          <div class="shift-summary-row"><span>Operational Errors</span><strong id="summary-errors-val"
-              style="color: #f87171;">-0 pts</strong></div>
-          <div class="shift-summary-row total"><span>NET SHIFT SCORE</span><span id="summary-total-val">0 pts</span>
+
+          <div class="shift-summary-secondary-grid" id="summary-secondary-rows">
+            <div class="shift-summary-chip ssr-cat-nd" id="summary-row-nd">
+              <span class="ssr-chip-top">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 14h4l2 3h4l2-3h4v6H4v-6z" />
+                    <path d="M6 10h12M8 6h8" />
+                  </svg></span>
+                <span class="ssr-chip-lbl">Night Drops</span>
+              </span>
+              <span class="ssr-chip-btm">
+                <span class="ssr-ratio" id="summary-nd-ratio">0/0</span>
+                <strong class="ssr-pts" id="summary-nightdrops-val">+0</strong>
+              </span>
+            </div>
+            <div class="shift-summary-chip ssr-cat-rec" id="summary-row-rec">
+              <span class="ssr-chip-top">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 17v-4a6 6 0 0 1 12 0v4" />
+                    <path d="M4 17h16v3H4v-3z" />
+                    <path d="M12 2v3M5 5l2 2M19 5l-2 2" />
+                  </svg></span>
+                <span class="ssr-chip-lbl">Recalls</span>
+              </span>
+              <span class="ssr-chip-btm">
+                <span class="ssr-ratio" id="summary-rec-ratio">0/0</span>
+                <strong class="ssr-pts" id="summary-rec-val">+0</strong>
+              </span>
+            </div>
+            <div class="shift-summary-chip ssr-cat-sup" id="summary-row-sup">
+              <span class="ssr-chip-top">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" />
+                    <path d="M3.3 8L12 13l8.7-5M12 13v9" />
+                  </svg></span>
+                <span class="ssr-chip-lbl">D60 Supplies Binned</span>
+              </span>
+              <span class="ssr-chip-btm">
+                <span class="ssr-ratio" id="summary-sup-ratio">0/0</span>
+                <strong class="ssr-pts" id="summary-sup-val">+0</strong>
+              </span>
+            </div>
           </div>
+
+          <div class="shift-summary-penalties-grid">
+            <div class="shift-summary-penalty-card">
+              <span class="ssr-pen-label">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l7 3v5c0 5-3.2 8.7-7 10-3.8-1.3-7-5-7-10V6l7-3z" />
+                    <path d="M12 8v4M12 15.5h.01" />
+                  </svg></span>
+                <span>Compliance &amp; EOD</span>
+              </span>
+              <strong id="summary-compliance-val">-0 pts</strong>
+            </div>
+            <div class="shift-summary-penalty-card">
+              <span class="ssr-pen-label">
+                <span class="ssr-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                    <path d="M12 9v4M12 17h.01" stroke-linecap="round" />
+                  </svg></span>
+                <span>Operational Errors</span>
+              </span>
+              <strong id="summary-errors-val">-0 pts</strong>
+            </div>
+          </div>
+
+          <ul id="summary-unfinished-list"></ul>
         </div>
-        <ul id="summary-unfinished-list"></ul>
-        <button id="btn-next-shift" type="button">START NEXT SHIFT</button>
+        <div class="shift-summary-footer">
+          <div class="shift-summary-row total">
+            <div class="shift-summary-total-meta">
+              <span class="ssr-total-title">NET SHIFT SCORE</span>
+              <span class="ssr-total-sub" id="summary-score-breakdown-sub">Earned +0 · Penalties -0</span>
+            </div>
+            <span id="summary-total-val">0 pts</span>
+          </div>
+          <button id="btn-next-shift" type="button">START NEXT SHIFT</button>
+        </div>
       </div>
     </div>
     </div>
