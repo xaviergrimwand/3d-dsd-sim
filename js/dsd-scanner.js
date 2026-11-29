@@ -2848,7 +2848,7 @@
             getStats().setFlag('backstockInventoried', true);
             if (!inv.finalized && !inv.allAuditedNotified) {
               inv.allAuditedNotified = true;
-              notify('[[ico:clipboard]] All binned backstock cases audited! Select [+] then [ENT] on the scanner to lock audit report.', 3600);
+              notify('[[ico:clipboard]] All binned backstock cases audited! Finalize on the Hand Scanner to lock the audit report.', 3600);
             }
           }
         }

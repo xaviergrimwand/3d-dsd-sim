@@ -6808,8 +6808,41 @@ html.ui-w-le-767.ui-portrait #game-container.scanner-open .scanner-device {
 .pause-settings-rows {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.pause-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 9px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.pause-settings-group-hdr {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+  color: #7dd3fc;
+  padding: 0 2px 2px;
+}
+
+.pause-audio-btn.hotkeys-open-btn {
+  border-color: rgba(250, 204, 21, 0.5);
+  background: rgba(113, 63, 18, 0.42);
+  color: #fef08a;
+}
+
+.pause-audio-btn.hotkeys-open-btn:hover {
+  background: rgba(161, 98, 7, 0.52);
+  border-color: rgba(250, 204, 21, 0.78);
 }
 
 .pause-settings-back-btn {
@@ -7293,6 +7326,310 @@ html.ui-w-le-767.ui-portrait #game-container.scanner-open .scanner-device {
   padding: 1px 5px;
   font-size: 11px;
   color: #fde047;
+}
+
+/* Full-Screen Hotkey Assignments Modal */
+#hotkeys-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 4100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(2, 6, 23, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: clamp(8px, 1.4vw, 18px);
+  pointer-events: auto;
+}
+
+#hotkeys-modal.active {
+  display: flex;
+}
+
+.hk-shell {
+  width: 100%;
+  max-width: min(1440px, 96vw);
+  max-height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(9, 13, 24, 0.99) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+  overflow: hidden;
+}
+
+.hk-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: rgba(15, 23, 42, 0.95);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.hk-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  color: #38bdf8;
+  margin: 0;
+}
+
+.hk-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.hk-hdr-actions,
+.hk-ftr-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hk-restore-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(120, 53, 15, 0.45);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.hk-restore-btn:hover {
+  background: rgba(146, 64, 14, 0.65);
+  border-color: rgba(251, 191, 36, 0.85);
+}
+
+.hk-done-btn {
+  padding: 6px 15px;
+  border-radius: 8px;
+  border: 1px solid rgba(74, 222, 128, 0.55);
+  background: rgba(20, 83, 45, 0.55);
+  color: #bbf7d0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.hk-done-btn:hover {
+  background: rgba(22, 101, 52, 0.75);
+}
+
+.hk-status-banner {
+  padding: 7px 16px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #bae6fd;
+  background: rgba(12, 74, 110, 0.28);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+  flex-shrink: 0;
+}
+
+.hk-status-banner.is-listening {
+  color: #fef08a;
+  background: rgba(120, 53, 15, 0.42);
+  border-bottom-color: rgba(250, 204, 21, 0.45);
+}
+
+.hk-status-banner.is-error {
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.45);
+  border-bottom-color: rgba(248, 113, 113, 0.45);
+}
+
+.hk-status-banner.is-ok {
+  color: #bbf7d0;
+  background: rgba(20, 83, 45, 0.38);
+  border-bottom-color: rgba(74, 222, 128, 0.4);
+}
+
+.hk-categories-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(220px, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+
+@media (max-width: 1100px) {
+  .hk-categories-grid {
+    grid-template-columns: repeat(2, minmax(260px, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .hk-categories-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hk-category-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.hk-cat-hdr {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.hk-cat-title {
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+  color: #4ade80;
+}
+
+.hk-cat-sub {
+  font-size: 10px;
+  color: #64748b;
+}
+
+.hk-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.hk-row.is-listening {
+  border-color: rgba(250, 204, 21, 0.8);
+  background: rgba(113, 63, 18, 0.35);
+}
+
+.hk-row-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.hk-row-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+  line-height: 1.25;
+}
+
+.hk-row-desc {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 1px;
+  line-height: 1.2;
+}
+
+.hk-row-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.hk-bind-btn {
+  min-width: 68px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(12, 74, 110, 0.42);
+  color: #e0f2fe;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.hk-bind-btn:hover {
+  border-color: rgba(56, 189, 248, 0.85);
+  background: rgba(14, 116, 144, 0.6);
+}
+
+.hk-bind-btn.is-custom {
+  border-color: rgba(250, 204, 21, 0.65);
+  background: rgba(113, 63, 18, 0.48);
+  color: #fef08a;
+}
+
+.hk-bind-btn.is-listening {
+  border-color: #facc15;
+  background: rgba(161, 98, 7, 0.72);
+  color: #fff;
+}
+
+.hk-reset-btn {
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(30, 41, 59, 0.75);
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.hk-reset-btn:hover {
+  border-color: rgba(251, 191, 36, 0.65);
+  color: #fde68a;
+}
+
+.hk-ftr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 16px;
+  background: rgba(15, 23, 42, 0.95);
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.hk-disallowed-note {
+  font-size: 10.5px;
+  color: #94a3b8;
 }
 
 
@@ -8256,27 +8593,32 @@ html.ui-w-le-767.ui-portrait #game-container.scanner-open .scanner-device {
 
 /* Custom Dark Scrollbars */
 #hud-msg-list::-webkit-scrollbar,
-#pending-deliveries-list::-webkit-scrollbar { width: 6px; }
+#pending-deliveries-list::-webkit-scrollbar,
+#hk-categories-grid::-webkit-scrollbar { width: 6px; }
 #hud-msg-list::-webkit-scrollbar-track,
-#pending-deliveries-list::-webkit-scrollbar-track {
+#pending-deliveries-list::-webkit-scrollbar-track,
+#hk-categories-grid::-webkit-scrollbar-track {
   background: #070b13;
   border-radius: 0 0 8px 0;
   margin: 4px 0;
 }
 #hud-msg-list::-webkit-scrollbar-thumb,
-#pending-deliveries-list::-webkit-scrollbar-thumb {
+#pending-deliveries-list::-webkit-scrollbar-thumb,
+#hk-categories-grid::-webkit-scrollbar-thumb {
   background: #2c3b54;
   border-radius: 999px;
   border: 1px solid rgba(56, 189, 248, 0.28);
 }
 #hud-msg-list::-webkit-scrollbar-thumb:hover,
-#pending-deliveries-list::-webkit-scrollbar-thumb:hover {
+#pending-deliveries-list::-webkit-scrollbar-thumb:hover,
+#hk-categories-grid::-webkit-scrollbar-thumb:hover {
   background: #38bdf8;
   border-color: #7dd3fc;
 }
 @supports not selector(::-webkit-scrollbar) {
   #hud-msg-list,
-  #pending-deliveries-list {
+  #pending-deliveries-list,
+  #hk-categories-grid {
     scrollbar-width: thin;
     scrollbar-color: #2c3b54 #070b13;
   }

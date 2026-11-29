@@ -7,6 +7,29 @@
    * into normalized Tabulated Infotip spec objects for InfotipRenderer.
    */
 
+  function getAssignedKeyLabel(actionId, fallback) {
+    if (global.DSDKeybinds && typeof global.DSDKeybinds.getActionKeyLabel === 'function') {
+      return global.DSDKeybinds.getActionKeyLabel(actionId, 'infotip') || fallback;
+    }
+    return fallback;
+  }
+
+  function actInteract() {
+    return getAssignedKeyLabel('interact', 'E') + ' / Click';
+  }
+
+  function actJack() {
+    return getAssignedKeyLabel('palletJack', 'Space');
+  }
+
+  function actScanner() {
+    return getAssignedKeyLabel('toggleScanner', 'F');
+  }
+
+  function actClickOrScanner() {
+    return 'Click / ' + getAssignedKeyLabel('toggleScanner', 'F');
+  }
+
   function resolveDeptLabel(deptNo, catalog) {
     const clean = String(deptNo || '').replace(/\D/g, '').padStart(2, '0').slice(-2);
     if (!clean || clean === '00') return '';
@@ -102,7 +125,7 @@
     const subtitle = (deliv && (deliv.carrier || deliv.vendor))
       ? `${deliv.carrier || deliv.vendor}${deliv.type === 'sidedoor' ? ' DSD Cart' : (deliv.dockBay ? ' · Dock ' + deliv.dockBay : '')}`
       : 'DSD Delivery Freight';
-    const openScannerAct = { key: 'Click / F', touch: 'SCANNER', touchCls: 'jack', verb: 'Open Handheld Scanner' };
+    const openScannerAct = { key: actClickOrScanner(), touch: 'SCANNER', touchCls: 'jack', verb: 'Open Handheld Scanner' };
 
     const meta = buildCaseMeta(hb, {
       dept: deliv && deliv.deptNo ? resolveDeptLabel(deliv.deptNo, context.catalog) : undefined,
@@ -352,7 +375,7 @@
         catChipCls: 'hdr-crit',
         meta: meta,
         chips: [{ cls: ic.notScannable ? 'plu' : 'mono', text: (ic.notScannable ? 'PLU ' : 'UPC ') + code }, { cls: 'cond-crit', text: 'UNPLACED ON STEEL' }],
-        actions: [{ key: 'E / Click', touch: 'PICK UP', touchCls: 'use', verb: 'Pick Up & Place on Steel First' }]
+        actions: [{ key: actInteract(), touch: 'PICK UP', touchCls: 'use', verb: 'Pick Up & Place on Steel First' }]
       };
     }
 
@@ -366,7 +389,7 @@
         catChipCls: 'hdr-warn',
         meta: meta,
         chips: [{ cls: 'mono', text: 'SKU ' + code }, { cls: 'cond-warn', text: 'NOT AUDITABLE — USE SUPPLY ORDER' }],
-        actions: [{ key: 'F', touch: 'SCAN SKU', touchCls: 'scan', verb: 'Use Supply Order Mode on Scanner' }]
+        actions: [{ key: actScanner(), touch: 'SCAN SKU', touchCls: 'scan', verb: 'Use Supply Order Mode on Scanner' }]
       };
     }
 
@@ -520,8 +543,8 @@
       const orderLocked = context.supplyLocked !== undefined
         ? Boolean(context.supplyLocked)
         : Boolean(dr && typeof dr.isSupplyOrderSubmittedToday === 'function' && dr.isSupplyOrderSubmittedToday());
-      const actions = [{ key: 'E / Click', touch: 'PICK UP', touchCls: 'use', verb: isPlaced ? `Pull Supply Case from ${binLabel || '060'}` : 'Pick Up & Slot on 060 Steel' }];
-      if (!orderLocked) actions.push({ key: 'F', touch: 'SCAN SKU', touchCls: 'scan', verb: 'Order SKU in Supply Mode' });
+      const actions = [{ key: actInteract(), touch: 'PICK UP', touchCls: 'use', verb: isPlaced ? `Pull Supply Case from ${binLabel || '060'}` : 'Pick Up & Slot on 060 Steel' }];
+      if (!orderLocked) actions.push({ key: actScanner(), touch: 'SCAN SKU', touchCls: 'scan', verb: 'Order SKU in Supply Mode' });
       return {
         tone: isPlaced ? 'info' : 'ok',
         icon: isPlaced ? 'shelf' : 'box',
@@ -535,7 +558,7 @@
     }
 
     const actions = [{
-      key: 'E / Click',
+      key: actInteract(),
       touch: 'PICK UP',
       touchCls: 'use',
       verb: isPlaced
@@ -548,7 +571,7 @@
         ? Boolean(context.inventoryLocked)
         : Boolean(dr && typeof dr.isInventoryAuditFinalized === 'function' && dr.isInventoryAuditFinalized());
       if (!(bc.notScannable && !bc.labeled) && !invDone) {
-        actions.push({ key: 'F', touch: 'SCAN CASE', touchCls: 'scan', verb: 'Audit Bin Count on Scanner' });
+        actions.push({ key: actScanner(), touch: 'SCAN CASE', touchCls: 'scan', verb: 'Audit Bin Count on Scanner' });
       }
       return {
         tone: bc.inventoried ? 'ok' : (bc.labeled ? 'info' : 'label'),
@@ -564,7 +587,7 @@
     }
 
     if (!bc.labeled && !bc.notScannable) {
-      actions.push({ key: 'F', touch: 'SCAN CASE', touchCls: 'scan', verb: 'Print Yellow Label on Scanner' });
+      actions.push({ key: actScanner(), touch: 'SCAN CASE', touchCls: 'scan', verb: 'Print Yellow Label on Scanner' });
     }
     return {
       tone: bc.labeled ? 'ok' : 'label',
@@ -621,7 +644,7 @@
             : { cls: 'status-ok', text: 'SLOT READY' },
           binCode ? { cls: 'bin-code', text: String(binCode).replace(/^BIN\s+/i, '') } : null
         ].filter(Boolean),
-        actions: [{ key: 'E / Click', touch: 'PLACE', touchCls: 'use', verb: linkedCount > 1 ? 'Place & Link Case in Bin' : 'Place Case in Bin' }]
+        actions: [{ key: actInteract(), touch: 'PLACE', touchCls: 'use', verb: linkedCount > 1 ? 'Place & Link Case in Bin' : 'Place Case in Bin' }]
       };
     }
 
@@ -636,7 +659,7 @@
         catChipCls: 'hdr-ok',
         chips: [{ cls: 'status-ok', text: 'SPAWN EMPTY PALLET' }],
         actions: [{
-          key: 'E / Click',
+          key: actInteract(),
           touch: 'SPAWN PALLET',
           touchCls: 'use',
           verb: `Place Case & Create ${palletLabel}`
@@ -653,7 +676,7 @@
       catChipCls: tgt.valid === false ? 'hdr-crit' : '',
       chips: tgt.valid === false ? [{ cls: 'cond-crit', text: tgt.reason || 'CANNOT SET BACK HERE' }] : [],
       actions: [{
-        key: tgt.valid === false ? 'Blocked' : 'E / Click',
+        key: tgt.valid === false ? 'Blocked' : actInteract(),
         touch: tgt.valid === false ? 'BLOCKED' : 'PLACE',
         touchCls: 'use',
         verb: tgt.valid === false ? (tgt.reason || 'Cannot place here') : `Set Case Back on ${palletLabel}`
@@ -701,7 +724,7 @@
         { text: tote.isOpen ? 'OPENED FORWARD' : 'CLOSED UPRIGHT' }
       ],
       actions: [{
-        key: 'E / Click',
+        key: actInteract(),
         touch: tote.isOpen ? 'CLOSE TOTE' : 'OPEN TOTE',
         touchCls: 'use',
         verb: tote.isOpen ? 'Push Tote Back Upright' : 'Tip Tote Forward to Inspect'
@@ -739,7 +762,7 @@
           { cls: 'cond-crit', text: `CONDITION: ${condText.toUpperCase()}` },
           { cls: 'status-ok', text: dispText ? `✓ -> ${dispText}` : '✓ CONFIRMED' }
         ].filter(Boolean),
-        actions: [{ key: 'E / Click', touch: 'TAKE ITEM', touchCls: 'use', verb: `Pick Up & Carry to ${dispText || 'Receptacle'}` }]
+        actions: [{ key: actInteract(), touch: 'TAKE ITEM', touchCls: 'use', verb: `Pick Up & Carry to ${dispText || 'Receptacle'}` }]
       };
     }
 
@@ -756,7 +779,7 @@
         isPlu ? { cls: 'cond-warn', text: 'MUST TYPE PLU CODE ON SCANNER' } : null
       ].filter(Boolean),
       actions: [{
-        key: 'Click / F',
+        key: actClickOrScanner(),
         touch: 'SCAN CLAIM',
         touchCls: 'scan',
         verb: isPlu ? 'Open Claims & Type PLU Code' : 'Scan UPC & Confirm Disposition'
@@ -777,7 +800,7 @@
         catChip: 'COLLECT',
         catChipCls: 'hdr-ok',
         chips: [{ cls: 'status-ok', text: 'RECALL TOTE IN HAND' }],
-        actions: [{ key: 'E / Click', touch: 'COLLECT', touchCls: 'use', verb: `Collect ${item.name || 'Unit'} into Recall Tote` }]
+        actions: [{ key: actInteract(), touch: 'COLLECT', touchCls: 'use', verb: `Collect ${item.name || 'Unit'} into Recall Tote` }]
       };
     }
     return {
@@ -788,7 +811,7 @@
       catChip: 'RECALL ITEM',
       catChipCls: 'hdr-warn',
       chips: [{ cls: 'cond-warn', text: 'PICK UP GRAY TOTE BELOW OR MOVE TO COUNT' }],
-      actions: [{ key: 'E / Click', touch: 'MOVE ITEM', touchCls: 'use', verb: 'Move Unit on Shelf to Count Stock' }]
+      actions: [{ key: actInteract(), touch: 'MOVE ITEM', touchCls: 'use', verb: 'Move Unit on Shelf to Count Stock' }]
     };
   }
 
@@ -800,7 +823,7 @@
       title: 'Recall Cart Top Shelf',
       subtitle: `Holding: ${itemName}`,
       catChip: 'PLACE ON SHELF',
-      actions: [{ key: 'E / Click', touch: 'PLACE', touchCls: 'use', verb: `Set ${itemName} Back on Top Shelf` }]
+      actions: [{ key: actInteract(), touch: 'PLACE', touchCls: 'use', verb: `Set ${itemName} Back on Top Shelf` }]
     };
   }
 
@@ -811,7 +834,7 @@
       title: 'Recall Cart Bottom Shelf',
       subtitle: 'Recall Tote Staging Dock',
       catChip: 'SET TOTE',
-      actions: [{ key: 'E / Click', touch: 'SET TOTE', touchCls: 'use', verb: 'Set Recall Tote on Bottom Shelf' }]
+      actions: [{ key: actInteract(), touch: 'SET TOTE', touchCls: 'use', verb: 'Set Recall Tote on Bottom Shelf' }]
     };
   }
 
@@ -825,7 +848,7 @@
       subtitle: (rs && rs.productName) ? `Active Recall: ${rs.productName}` : 'Recall Cart Bottom Shelf',
       catChip: 'RECALL TOTE',
       catChipCls: 'hdr-ok',
-      actions: [{ key: 'E / Click', touch: 'TAKE TOTE', touchCls: 'use', verb: 'Pick Up Gray Recall Tote' }]
+      actions: [{ key: actInteract(), touch: 'TAKE TOTE', touchCls: 'use', verb: 'Pick Up Gray Recall Tote' }]
     };
   }
 
@@ -851,7 +874,7 @@
           ready ? { cls: 'status-ok', text: `${label} READY FOR DUMP` } : { cls: 'cond-warn', text: 'COLLECT REMAINING TOP SHELF ITEMS FIRST' }
         ],
         actions: [{
-          key: ready ? 'E / Click' : 'Blocked',
+          key: ready ? actInteract() : 'Blocked',
           touch: ready ? 'DUMP TOTE' : 'BLOCKED',
           touchCls: 'use',
           verb: ready ? `Dump Recall Tote in ${label}` : 'Collect All Top Shelf Items First'
@@ -888,7 +911,7 @@
       chips: [
         { text: `READY TO PLACE: ${label}` }
       ],
-      actions: [{ key: 'E / Click', touch: 'PLACE', touchCls: 'use', verb: `Deposit ${heldItem.name} in ${label}` }]
+      actions: [{ key: actInteract(), touch: 'PLACE', touchCls: 'use', verb: `Deposit ${heldItem.name} in ${label}` }]
     };
   }
 
@@ -950,7 +973,7 @@
             key: `DOCK ${bayId}`,
             tokens: [{ cls: 'ti-st-warn', text: 'CLOSED - TRUCK WAITING' }, trailerToken]
           }],
-          actions: [{ key: 'E / Click', touch: 'DOOR', touchCls: 'use', verb: `Push Button to Open Dock Door ${bayId}` }]
+          actions: [{ key: actInteract(), touch: 'DOOR', touchCls: 'use', verb: `Push Button to Open Dock Door ${bayId}` }]
         };
       }
       return {
@@ -961,7 +984,7 @@
         catChip: 'SECURED',
         catChipCls: 'hdr-ok',
         facts: [{ key: `DOCK ${bayId}`, tokens: [{ cls: 'ti-st-ok', text: 'CLOSED - SECURED' }] }],
-        actions: [{ key: 'E / Click', touch: 'DOOR', touchCls: 'use', verb: `Push Button to Open Dock Door ${bayId}` }]
+        actions: [{ key: actInteract(), touch: 'DOOR', touchCls: 'use', verb: `Push Button to Open Dock Door ${bayId}` }]
       };
     }
 
@@ -977,7 +1000,7 @@
           key: `DOCK ${bayId}`,
           tokens: [{ cls: 'ti-st-warn', text: 'OPEN - ACTIVE DELIVERY' }, trailerToken]
         }],
-        actions: [{ key: 'E / Click', touch: 'DOOR', touchCls: 'use', verb: `Push Button to Close Dock Door ${bayId}` }]
+        actions: [{ key: actInteract(), touch: 'DOOR', touchCls: 'use', verb: `Push Button to Close Dock Door ${bayId}` }]
       };
     }
 
@@ -991,7 +1014,7 @@
       catChipCls: alarm.catChipCls,
       facts: [{ key: `DOCK ${bayId}`, tokens: alarm.tokens }],
       chips: alarm.chips,
-      actions: [{ key: 'E / Click', touch: 'DOOR', touchCls: 'use', verb: `Close Empty Dock Door ${bayId}` }]
+      actions: [{ key: actInteract(), touch: 'DOOR', touchCls: 'use', verb: `Close Empty Dock Door ${bayId}` }]
     };
   }
 
@@ -1032,7 +1055,7 @@
             { key: 'SIDE', tokens: [{ cls: 'ti-st-warn', text: 'CLOSED - DRIVER(S) EXITING' }] },
             exitTokens.length ? { key: 'EXITING', tokens: exitTokens } : null
           ].filter(Boolean),
-          actions: [{ key: 'E / Click', touch: 'DOOR', touchCls: 'use', verb: 'Open Side Door for Exiting Drivers' }]
+          actions: [{ key: actInteract(), touch: 'DOOR', touchCls: 'use', verb: 'Open Side Door for Exiting Drivers' }]
         };
       }
       if (waiting.length > 0) {
@@ -1048,7 +1071,7 @@
             { key: 'SIDE', tokens: [{ cls: 'ti-st-warn', text: 'CLOSED - DRIVER(S) WAITING' }] },
             waitTokens.length ? { key: 'WAITING', tokens: waitTokens } : null
           ].filter(Boolean),
-          actions: [{ key: 'E / Click', touch: 'DOOR', touchCls: 'use', verb: 'Open Side Door for Waiting Drivers' }]
+          actions: [{ key: actInteract(), touch: 'DOOR', touchCls: 'use', verb: 'Open Side Door for Waiting Drivers' }]
         };
       }
       return {
@@ -1059,7 +1082,7 @@
         catChip: 'SECURED',
         catChipCls: 'hdr-ok',
         facts: [{ key: 'SIDE', tokens: [{ cls: 'ti-st-ok', text: 'CLOSED - SECURED' }] }],
-        actions: [{ key: 'E / Click', touch: 'DOOR', touchCls: 'use', verb: 'Push Button to Open Side Rollup Door' }]
+        actions: [{ key: actInteract(), touch: 'DOOR', touchCls: 'use', verb: 'Push Button to Open Side Rollup Door' }]
       };
     }
 
@@ -1098,7 +1121,7 @@
           { key: 'SIDE', tokens: [{ cls: 'ti-st-warn', text: 'OPEN - DRIVER ON DOCK' }] },
           activeTokens.length ? { key: 'DRIVER', tokens: activeTokens } : null
         ].filter(Boolean),
-        actions: [{ key: 'E / Click', touch: 'DOOR', touchCls: 'use', verb: 'Push Button to Close Side Rollup Door' }]
+        actions: [{ key: actInteract(), touch: 'DOOR', touchCls: 'use', verb: 'Push Button to Close Side Rollup Door' }]
       };
     }
 
@@ -1114,7 +1137,7 @@
       catChipCls: alarm.catChipCls,
       facts: [{ key: 'SIDE', tokens: alarm.tokens }],
       chips: alarm.chips,
-      actions: [{ key: 'E / Click', touch: 'DOOR', touchCls: 'use', verb: 'Close Empty Side Rollup Door' }]
+      actions: [{ key: actInteract(), touch: 'DOOR', touchCls: 'use', verb: 'Close Empty Side Rollup Door' }]
     };
   }
 
@@ -1147,7 +1170,7 @@
             { cls: tasks > 0 ? 'ti-st-warn' : 'ti-st-neutral', text: `${tasks} TASK${tasks === 1 ? '' : 'S'} DUE` }
           ]
         }],
-        actions: [{ key: 'E / Click', touch: 'TERMINAL', touchCls: 'use', verb: 'Access Receiving Terminal' }]
+        actions: [{ key: actInteract(), touch: 'TERMINAL', touchCls: 'use', verb: 'Access Receiving Terminal' }]
       };
     }
 
@@ -1168,7 +1191,7 @@
             { cls: 'ti-bin-placed', text: `${pin} PINNED REF DOC${pin === 1 ? '' : 'S'}` }
           ]
         }],
-        actions: [{ key: 'E / Click', touch: 'INSPECT', touchCls: 'use', verb: 'Inspect Night Drops & Pinned Docs' }]
+        actions: [{ key: actInteract(), touch: 'INSPECT', touchCls: 'use', verb: 'Inspect Night Drops & Pinned Docs' }]
       };
     }
 
@@ -1193,7 +1216,7 @@
         chips: done
           ? [{ cls: 'status-ok', text: '✓ DAILY FILING COMPLETE' }]
           : (afterNoon ? [{ cls: 'status-ok', text: 'FILING UNLOCKED' }] : [{ cls: 'cond-warn', text: 'FILES AFTER 12:00 PM NOON' }]),
-        actions: [{ key: 'E / Click', touch: 'INSPECT', touchCls: 'use', verb: 'Open Daily Filing Board' }]
+        actions: [{ key: actInteract(), touch: 'INSPECT', touchCls: 'use', verb: 'Open Daily Filing Board' }]
       };
     }
 
@@ -1211,7 +1234,7 @@
             { cls: 'ti-st-neutral', text: 'READ-ONLY LOOKUP' }
           ]
         }],
-        actions: [{ key: 'E / Click', touch: 'INSPECT', touchCls: 'use', verb: 'Pull Drawer & Browse Archive' }]
+        actions: [{ key: actInteract(), touch: 'INSPECT', touchCls: 'use', verb: 'Pull Drawer & Browse Archive' }]
       };
     }
 
@@ -1232,7 +1255,7 @@
             { cls: 'ti-st-neutral', text: `${slips} SLIP${slips === 1 ? '' : 'S'} HELD` }
           ]
         }],
-        actions: [{ key: 'E / Click', touch: 'INSPECT', touchCls: 'use', verb: tray > 0 ? 'Pick Up Printed Receipts' : 'Check Printer Queue' }]
+        actions: [{ key: actInteract(), touch: 'INSPECT', touchCls: 'use', verb: tray > 0 ? 'Pick Up Printed Receipts' : 'Check Printer Queue' }]
       };
     }
 
@@ -1256,7 +1279,7 @@
           ]
         }],
         actions: [{
-          key: hasSlips ? 'E / Click' : 'Blocked',
+          key: hasSlips ? actInteract() : 'Blocked',
           touch: hasSlips ? 'INSPECT' : 'BLOCKED',
           touchCls: 'use',
           verb: hasSlips ? 'Choose Receipt Print-Out to Discard' : 'Hold a Receipt Print-Out to Discard'
@@ -1285,7 +1308,7 @@
           afterNoon ? { cls: 'status-ok', text: '✓ PUNCH-OUT AVAILABLE' } : { cls: 'cond-crit', text: 'OPENS AT 12:00 PM NOON' }
         ],
         actions: [{
-          key: afterNoon ? 'E / Click' : 'Blocked',
+          key: afterNoon ? actInteract() : 'Blocked',
           touch: afterNoon ? 'PUNCH OUT' : 'BLOCKED',
           touchCls: 'use',
           verb: afterNoon ? 'Punch Out & View Daily KPI' : 'Punch-Out Opens at 12:00 PM Noon'
@@ -1320,7 +1343,7 @@
           { cls: 'ti-st-neutral', text: 'REQUIRED FOR PALLETS' }
         ]
       }],
-      actions: [{ key: 'Space', touch: 'TAKE JACK', touchCls: 'jack', verb: 'Operate Electric Pallet Jack' }]
+      actions: [{ key: actJack(), touch: 'TAKE JACK', touchCls: 'jack', verb: 'Operate Electric Pallet Jack' }]
     };
   }
 
@@ -1352,7 +1375,7 @@
         facts: [{ key: 'LOAD', tokens: osTokens }],
         chips: [hasJack ? { cls: 'status-ok', text: '✓ JACK READY' } : { cls: 'cond-crit', text: 'ELECTRIC JACK REQUIRED' }],
         actions: [{
-          key: 'Space',
+          key: actJack(),
           touch: hasJack ? 'HITCH PALLET' : 'NEED JACK',
           touchCls: 'jack',
           verb: hasJack ? 'Lift & Move Overstock Pallet' : 'Grab Electric Jack First'
@@ -1368,10 +1391,10 @@
       vTokens.push({ cls: zoneCls, text: zoneLabel });
       const actions = [];
       if (offloaded) {
-        actions.push({ key: 'E / Click', touch: 'CHECK IN', touchCls: 'use', verb: 'Open DSD Check-In Window' });
+        actions.push({ key: actInteract(), touch: 'CHECK IN', touchCls: 'use', verb: 'Open DSD Check-In Window' });
       }
       actions.push({
-        key: 'Space',
+        key: actJack(),
         touch: hasJack ? 'HITCH PALLET' : 'NEED JACK',
         touchCls: 'jack',
         verb: hasJack ? 'Lift & Move Vendor Pallet' : 'Grab Electric Jack First'
@@ -1421,7 +1444,7 @@
       facts: facts,
       chips: [hasJack ? { cls: 'status-ok', text: '✓ JACK READY' } : { cls: 'cond-crit', text: 'ELECTRIC JACK REQUIRED' }],
       actions: [{
-        key: 'Space',
+        key: actJack(),
         touch: hasJack ? 'HITCH PALLET' : 'NEED JACK',
         touchCls: 'jack',
         verb: hasJack ? 'Lift & Hitch Pallet' : 'Grab Electric Jack First'
@@ -1475,7 +1498,7 @@
           ] }
         ],
         chips: isWh ? [{ cls: 'cond-warn', text: 'PRIORITY #1 — OPEN SIDE DOOR QUEUE TO ADMIT' }] : [],
-        actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: 'View Side Door Queue / Admit' }]
+        actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: 'View Side Door Queue / Admit' }]
       };
     }
 
@@ -1496,7 +1519,7 @@
               { cls: 'ti-st-neutral', text: 'DEPT 01 AUTO-POST' }
             ].filter(Boolean) }
           ],
-          actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: `Check In & Send to ${dockLabel}` }]
+          actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: `Check In & Send to ${dockLabel}` }]
         };
       }
       if (isVt) {
@@ -1515,7 +1538,7 @@
               { cls: 'ti-st-neutral', text: 'OWN WALKIE JACK' }
             ] }
           ],
-          actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: `Check In & Authorize ${dockLabel} Unload` }]
+          actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: `Check In & Authorize ${dockLabel} Unload` }]
         };
       }
       if (receivingStarted) {
@@ -1537,7 +1560,7 @@
             { key: 'TYPE', tokens: [typeToken, { cls: 'ti-st-warn', text: 'CHECK-IN IN PROGRESS' }] },
             { key: 'VERIFY', tokens: verifyTokens }
           ],
-          actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: 'Re-Open Check-In Window' }]
+          actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: 'Re-Open Check-In Window' }]
         };
       }
       return {
@@ -1554,7 +1577,7 @@
             { cls: 'ti-st-neutral', text: `0 / ${nonOverBoxes.length || d.totalCases || 0} SCANNED` }
           ].filter(Boolean) }
         ],
-        actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: 'Open Check-In Window' }]
+        actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: 'Open Check-In Window' }]
       };
     }
 
@@ -1572,7 +1595,7 @@
           { key: 'TYPE', tokens: [typeToken, { cls: 'ti-st-warn', text: `STAGED ${stagedP} / ${totalP} PALLETS` }] },
           { key: dockLabel, tokens: [{ cls: 'ti-st-neutral', text: 'ELECTRIC JACK REQ.' }] }
         ],
-        actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: `Check ${dockLabel} Unload Progress` }]
+        actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: `Check ${dockLabel} Unload Progress` }]
       };
     }
 
@@ -1611,7 +1634,7 @@
               { cls: 'ti-st-ok', text: 'NO PRINTED RECEIPT REQ.' }
             ].filter(Boolean) }
           ],
-          actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: 'Open & Sign Bill of Lading' }]
+          actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: 'Open & Sign Bill of Lading' }]
         };
       }
       const readyToSign = (nonOverBoxes.length === 0 || scannedCount >= nonOverBoxes.length) && tempOk;
@@ -1633,7 +1656,7 @@
             { key: 'TYPE', tokens: [typeToken, { cls: 'ti-st-warn', text: 'CHECK-IN IN PROGRESS' }] },
             { key: 'VERIFY', tokens: vTokens }
           ],
-          actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: 'Re-Open Check-In Window' }]
+          actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: 'Re-Open Check-In Window' }]
         };
       }
       return {
@@ -1651,7 +1674,7 @@
             { cls: 'ti-st-ok', text: 'CASES VERIFIED' }
           ].filter(Boolean) }
         ],
-        actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: 'Review & Sign Vendor Invoice' }]
+        actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: 'Review & Sign Vendor Invoice' }]
       };
     }
 
@@ -1677,7 +1700,7 @@
                 { cls: 'ti-code', text: numLabel }
               ] }
             ],
-            actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: 'Hand Printed Receipt to Driver' }]
+            actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: 'Hand Printed Receipt to Driver' }]
           };
         }
         return {
@@ -1695,7 +1718,7 @@
             ] }
           ],
           chips: [{ cls: 'cond-warn', text: `PRINT & COLLECT RECEIPT ${numLabel} BEFORE EXIT` }],
-          actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: 'Check Required Printed Receipt' }]
+          actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: 'Check Required Printed Receipt' }]
         };
       }
 
@@ -1715,7 +1738,7 @@
           ]
         }],
         chips: [{ cls: 'status-ok', text: isWh ? 'NO TERMINAL RECEIPT NEEDED — OPEN SIDE DOOR' : 'OPEN SIDE DOOR BUTTON TO LET VENDOR EXIT' }],
-        actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: 'Driver Ready — Use Side Door Button' }]
+        actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: 'Driver Ready — Use Side Door Button' }]
       };
     }
 
@@ -1726,7 +1749,7 @@
       subtitle: carrierLabel,
       catChip: 'ACTIVE',
       facts: [{ key: 'TYPE', tokens: [typeToken] }],
-      actions: [{ key: 'E / Click', touch: 'DRIVER', touchCls: 'use', verb: `Speak with ${carrierLabel}` }]
+      actions: [{ key: actInteract(), touch: 'DRIVER', touchCls: 'use', verb: `Speak with ${carrierLabel}` }]
     };
   }
 
@@ -1744,7 +1767,7 @@
         title: held ? held.name : 'Carrying Backstock Case',
         catChip: held && held.unitsPerCase ? `${held.unitsPerCase}u` : 'CARRYING',
         facts: [{ key: 'HOLD', tokens: [{ cls: 'ti-st-neutral', text: 'AIM AT MATCHING STEEL SHELF SLOT' }] }],
-        actions: [{ key: 'E / Click', touch: 'PLACE', touchCls: 'use', verb: 'Place Case in Bin' }]
+        actions: [{ key: actInteract(), touch: 'PLACE', touchCls: 'use', verb: 'Place Case in Bin' }]
       };
     }
 
@@ -1757,7 +1780,7 @@
         minimal: true,
         title: `Hauling Pallet #${po}`,
         catChip: pData.targetZone ? `ZONE ${pData.targetZone}` : 'HAULING',
-        actions: [{ key: 'Space', touch: 'DROP PALLET', touchCls: 'jack', verb: `Lower & Drop Pallet #${po}` }]
+        actions: [{ key: actJack(), touch: 'DROP PALLET', touchCls: 'jack', verb: `Lower & Drop Pallet #${po}` }]
       };
     }
 
@@ -1769,7 +1792,7 @@
         minimal: true,
         title: 'Operating Electric Jack',
         catChip: `BATT ${batt}%`,
-        actions: [{ key: 'Space', touch: 'PARK JACK', touchCls: 'jack', verb: 'Drop / Park Electric Jack' }]
+        actions: [{ key: actJack(), touch: 'PARK JACK', touchCls: 'jack', verb: 'Drop / Park Electric Jack' }]
       };
     }
 

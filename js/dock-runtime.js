@@ -2276,7 +2276,57 @@
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
     }
 
+    function matchesBind(actionId, fallbackCode, e) {
+      if (window.DSDKeybinds && typeof window.DSDKeybinds.matchesEvent === 'function') {
+        return window.DSDKeybinds.matchesEvent(actionId, e);
+      }
+      return Boolean(e && e.code === fallbackCode);
+    }
+
+    function syncDynamicKeybindUI() {
+      const kb = window.DSDKeybinds;
+      const getLbl = (id, fallback, style) => (kb && typeof kb.getActionKeyLabel === 'function')
+        ? (kb.getActionKeyLabel(id, style || 'infotip') || fallback)
+        : fallback;
+
+      const doorLights = document.getElementById('door-lights-panel');
+      if (doorLights) doorLights.title = 'Hover or press [' + getLbl('toggleDoorLights', 'B') + '] to view Dock Beacons';
+      const clockEl = document.getElementById('retro-digital-clock');
+      if (clockEl) clockEl.title = 'Hover or press [' + getLbl('toggleCalendar', 'C') + '] to toggle February 1996 Calendar';
+      const remTracker = document.getElementById('hud-remaining-tracker');
+      if (remTracker) remTracker.title = 'Hover or press [' + getLbl('toggleLegend', 'K') + '] to toggle Remaining Work Guide';
+      const msgBar = document.getElementById('hud-msg-bar');
+      if (msgBar) msgBar.title = 'Click or press [' + getLbl('toggleMessages', 'L') + '] to toggle Message Log';
+      const pdHdr = document.querySelector('#pending-deliveries-panel .pd-header');
+      if (pdHdr) pdHdr.title = 'Collapse or expand schedule [' + getLbl('toggleDeliveries', 'P') + ']';
+      const keyPwr = document.getElementById('key-pwr');
+      if (keyPwr) keyPwr.title = 'Holster / Power Off [' + getLbl('toggleScanner', 'F') + ']';
+      const keyEnt = document.getElementById('key-ent');
+      if (keyEnt) keyEnt.title = 'Enter / Confirm [' + getLbl('scannerConfirm', 'Enter') + ']';
+      const keyClr = document.getElementById('key-clr');
+      if (keyClr) keyClr.title = 'Backspace [' + getLbl('scannerClear', 'Bksp') + ']';
+      const invScanBtn = document.getElementById('btn-toggle-scanner-from-inv');
+      if (invScanBtn) invScanBtn.textContent = 'SCANNER [' + getLbl('toggleScanner', 'F') + ']';
+      const touchCaseScanBtn = document.getElementById('btn-touch-case-scan');
+      if (touchCaseScanBtn) touchCaseScanBtn.title = 'Scan Case [' + getLbl('quickScan', 'R') + ']';
+    }
+
+    syncDynamicKeybindUI();
+
+    window.addEventListener('dsd-keybinds-change', () => {
+      keys.forward = false;
+      keys.backward = false;
+      keys.left = false;
+      keys.right = false;
+      _infotipLastState.blocking = null;
+      _lastInfotipEvalMs = -1;
+      syncDynamicKeybindUI();
+    });
+
     window.addEventListener('keydown', (e) => {
+      if (window.DSDMenuUI && typeof window.DSDMenuUI.isHotkeysModalOpen === 'function' && window.DSDMenuUI.isHotkeysModalOpen()) {
+        return;
+      }
       if (!isEditableKeyTarget(e.target) && ctrlPointerHold.onKeyDown(e)) {
         return;
       }
@@ -2395,12 +2445,12 @@
         const ndPanelEl = document.getElementById('night-drop-panel');
         const ndOnlyOpen = !filingOrArchOpen && ndPanelEl && ndPanelEl.style.display === 'flex';
 
-        if (ndOnlyOpen && e.code === 'KeyF') {
+        if (ndOnlyOpen && matchesBind('toggleScanner', 'KeyF', e)) {
           toggleScanner('nightdrop');
           e.preventDefault();
           return;
         }
-        if (ndOnlyOpen && e.code === 'KeyT') {
+        if (ndOnlyOpen && matchesBind('nightDropTerminal', 'KeyT', e)) {
           toggleTerminal('create');
           e.preventDefault();
           return;
@@ -2424,8 +2474,8 @@
       }
 
       // Scanner Dedicated PC Keybinds
-      // [R]: Barcode scan shortcut (scans hovered/eligible case or opens scanner)
-      if (e.code === 'KeyR') {
+      // Quick Scan shortcut (scans hovered/eligible case or opens scanner)
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && matchesBind('quickScan', 'KeyR', e)) {
         const tag = document.activeElement && document.activeElement.tagName;
         if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
           handleScannerKeyAction('scan');
@@ -2434,8 +2484,8 @@
         }
       }
 
-      // [P]: Toggle Pending Deliveries panel
-      if (e.code === 'KeyP') {
+      // Toggle Pending Deliveries panel
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && matchesBind('toggleDeliveries', 'KeyP', e)) {
         if (!uiState.invoiceModalOpen && typeof togglePendingDeliveriesPanel === 'function') {
           togglePendingDeliveriesPanel();
         }
@@ -2443,8 +2493,8 @@
         return;
       }
 
-      // [L] / [M] / [N]: Toggle Command Bar Session Message Log
-      if (e.code === 'KeyL' || e.code === 'KeyM' || e.code === 'KeyN') {
+      // Toggle Command Bar Session Message Log
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && matchesBind('toggleMessages', 'KeyL', e)) {
         const tag = document.activeElement && document.activeElement.tagName;
         if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
           if (!uiState.invoiceModalOpen && !uiState.terminalModalOpen && window.DSDMessages && typeof window.DSDMessages.toggle === 'function') {
@@ -2455,8 +2505,8 @@
         }
       }
 
-      // [K]: Toggle Remaining Work Legend popover
-      if (!e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'KeyK') {
+      // Toggle Remaining Work Legend popover
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && matchesBind('toggleLegend', 'KeyK', e)) {
         if (!isEditableKeyTarget(e.target) && !uiState.invoiceModalOpen && !uiState.terminalModalOpen &&
           window.DSDGame && typeof window.DSDGame.toggleRemainingLegend === 'function') {
           window.DSDGame.toggleRemainingLegend();
@@ -2465,8 +2515,8 @@
         }
       }
 
-      // [C]: Toggle Digital Clock February Calendar popover
-      if (!e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'KeyC') {
+      // Toggle Digital Clock February Calendar popover
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && matchesBind('toggleCalendar', 'KeyC', e)) {
         if (!isEditableKeyTarget(e.target) && !uiState.invoiceModalOpen && !uiState.terminalModalOpen &&
           window.DSDGame && typeof window.DSDGame.toggleClockCalendar === 'function') {
           window.DSDGame.toggleClockCalendar();
@@ -2475,8 +2525,8 @@
         }
       }
 
-      // [B]: Toggle Dock Beacons status popup
-      if (!e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'KeyB') {
+      // Toggle Dock Beacons status popup
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && matchesBind('toggleDoorLights', 'KeyB', e)) {
         if (!isEditableKeyTarget(e.target) && !uiState.invoiceModalOpen && !uiState.terminalModalOpen &&
           typeof toggleDoorLightsPopup === 'function') {
           toggleDoorLightsPopup();
@@ -2485,8 +2535,8 @@
         }
       }
 
-      // [V]: Toggle held Receipts bar at bottom of screen while holding receipts
-      if (!e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'KeyV') {
+      // Toggle held Receipts bar at bottom of screen while holding receipts
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && matchesBind('toggleReceiptsBar', 'KeyV', e)) {
         if (!isEditableKeyTarget(e.target) && !uiState.terminalModalOpen && hasHeldReceiptSlips() &&
           window.DSDReceipts && typeof window.DSDReceipts.togglePrintedReceiptHud === 'function') {
           window.DSDReceipts.togglePrintedReceiptHud();
@@ -2495,16 +2545,16 @@
         }
       }
 
-      // When scanner HUD is open, handle keypad keys (no literal F1-F8 keys; uses nav/edit cluster + numpad symbols)
+      // When scanner HUD is open, handle keypad keys
       if (uiState.scannerModalOpen && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        // [Enter] / [NumpadEnter]: ENT Confirm / Create
-        if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+        // ENT Confirm / Create
+        if (matchesBind('scannerConfirm', 'Enter', e)) {
           handleScannerKeyAction('enter');
           e.preventDefault();
           return;
         }
-        // [Backspace]: CLR / BKSP Clear
-        if (e.code === 'Backspace') {
+        // CLR / BKSP Clear
+        if (matchesBind('scannerClear', 'Backspace', e)) {
           handleScannerKeyAction('clr');
           e.preventDefault();
           return;
@@ -2515,14 +2565,14 @@
           e.preventDefault();
           return;
         }
-        // [-] / [NumpadSubtract]: - Sub / Credit Sign
-        if (e.key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract') {
+        // - Sub / Credit Sign
+        if (matchesBind('scannerMinus', 'Minus', e) || e.key === '-') {
           handleScannerKeyAction('minus');
           e.preventDefault();
           return;
         }
-        // [*] / [NumpadMultiply]: F2 Totals & Costs
-        if (e.key === '*' || e.code === 'NumpadMultiply') {
+        // F2 Totals & Costs
+        if (matchesBind('scannerTotals', 'NumpadMultiply', e) || e.key === '*') {
           handleScannerKeyAction('star');
           e.preventDefault();
           return;
@@ -2533,14 +2583,14 @@
           e.preventDefault();
           return;
         }
-        // [/] / [NumpadDivide]: F4 Item List / Cart / Audit List
-        if (e.key === '/' || e.code === 'Slash' || e.code === 'NumpadDivide') {
+        // F4 Item List / Cart / Audit List
+        if (matchesBind('scannerItemList', 'Slash', e) || e.key === '/') {
           handleScannerKeyAction('slash');
           e.preventDefault();
           return;
         }
-        // [End] / [+] / [NumpadAdd]: F5 Finalize / Submit
-        if (e.code === 'End' || e.key === '+' || e.code === 'NumpadAdd') {
+        // [End] / F5 Finalize / Submit
+        if (e.code === 'End' || matchesBind('scannerFinalize', 'NumpadAdd', e) || e.key === '+') {
           handleScannerKeyAction('plus');
           e.preventDefault();
           return;
@@ -2578,13 +2628,15 @@
         }
       }
 
-      // [ArrowLeft]/[ArrowRight]: Switch held receipts when bottom Receipts bar is expanded
-      if (!e.ctrlKey && !e.altKey && !e.metaKey && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+      // Switch held receipts when bottom Receipts bar is expanded
+      const isPrevReceipt = matchesBind('receiptPrev', 'ArrowLeft', e);
+      const isNextReceipt = matchesBind('receiptNext', 'ArrowRight', e);
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && (isPrevReceipt || isNextReceipt)) {
         if (!isEditableKeyTarget(e.target) && window.DSDReceipts &&
           typeof window.DSDReceipts.isPrintedReceiptHudExpanded === 'function' &&
           window.DSDReceipts.isPrintedReceiptHudExpanded() &&
           typeof window.DSDReceipts.stepPrintedReceiptSlip === 'function') {
-          if (window.DSDReceipts.stepPrintedReceiptSlip(e.code === 'ArrowLeft' ? -1 : 1)) {
+          if (window.DSDReceipts.stepPrintedReceiptSlip(isPrevReceipt ? -1 : 1)) {
             e.preventDefault();
             return;
           }
@@ -2592,39 +2644,27 @@
       }
 
       // General Game Keybinds
-      switch (e.code) {
-        case 'KeyW':
-        case 'ArrowUp':
-          keys.forward = true;
-          break;
-        case 'KeyS':
-        case 'ArrowDown':
-          keys.backward = true;
-          break;
-        case 'KeyA':
-        case 'ArrowLeft':
-          keys.left = true;
-          break;
-        case 'KeyD':
-        case 'ArrowRight':
-          keys.right = true;
-          break;
-        case 'KeyE':
-          if (!e.ctrlKey && !e.metaKey && !e.altKey) handleInteractE();
-          break;
-        case 'Space':
-          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-            handlePalletAction();
-            e.preventDefault();
-          }
-          break;
-        case 'KeyF':
-          if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-            toggleScanner();
-            e.preventDefault();
-          }
-          break;
-        case 'Escape':
+      if (matchesBind('moveForward', 'KeyW', e) || e.code === 'ArrowUp') {
+        keys.forward = true;
+      } else if (matchesBind('moveBackward', 'KeyS', e) || e.code === 'ArrowDown') {
+        keys.backward = true;
+      } else if (matchesBind('moveLeft', 'KeyA', e) || e.code === 'ArrowLeft') {
+        keys.left = true;
+      } else if (matchesBind('moveRight', 'KeyD', e) || e.code === 'ArrowRight') {
+        keys.right = true;
+      } else if (matchesBind('interact', 'KeyE', e)) {
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) handleInteractE();
+      } else if (matchesBind('palletJack', 'Space', e)) {
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+          handlePalletAction();
+          e.preventDefault();
+        }
+      } else if (matchesBind('toggleScanner', 'KeyF', e)) {
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+          toggleScanner();
+          e.preventDefault();
+        }
+      } else if (e.code === 'Escape') {
           ctrlPointerHold.reset();
           if (uiState.scannerModalOpen) {
             closeScanner();
@@ -2647,7 +2687,6 @@
           } else if (window.DSDMenuUI && typeof window.DSDMenuUI.togglePauseMenu === 'function') {
             window.DSDMenuUI.togglePauseMenu();
           }
-          break;
       }
     });
 
@@ -2655,23 +2694,17 @@
       if (ctrlPointerHold.onKeyUp(e)) {
         return;
       }
-      switch (e.code) {
-        case 'KeyW':
-        case 'ArrowUp':
-          keys.forward = false;
-          break;
-        case 'KeyS':
-        case 'ArrowDown':
-          keys.backward = false;
-          break;
-        case 'KeyA':
-        case 'ArrowLeft':
-          keys.left = false;
-          break;
-        case 'KeyD':
-        case 'ArrowRight':
-          keys.right = false;
-          break;
+      if (matchesBind('moveForward', 'KeyW', e) || e.code === 'ArrowUp') {
+        keys.forward = false;
+      }
+      if (matchesBind('moveBackward', 'KeyS', e) || e.code === 'ArrowDown') {
+        keys.backward = false;
+      }
+      if (matchesBind('moveLeft', 'KeyA', e) || e.code === 'ArrowLeft') {
+        keys.left = false;
+      }
+      if (matchesBind('moveRight', 'KeyD', e) || e.code === 'ArrowRight') {
+        keys.right = false;
       }
     });
 

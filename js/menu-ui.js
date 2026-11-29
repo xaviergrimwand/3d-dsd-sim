@@ -9,16 +9,18 @@
     initialized: false,
     slotModalMode: 'load', // 'load' | 'save'
     returnToOverlay: 'main', // 'main' | 'pause'
-    pauseSubmenu: 'main' // 'main' | 'settings'
+    pauseSubmenu: 'main', // 'main' | 'settings'
+    hotkeysModalOpen: false,
+    listeningActionId: null
   };
 
   const dom = {};
   const boundPauseEls = new WeakSet();
 
-  function bindPauseElOnce(el, eventName, handler) {
+  function bindPauseElOnce(el, eventName, handler, options) {
     if (!el || boundPauseEls.has(el)) return;
     boundPauseEls.add(el);
-    el.addEventListener(eventName, handler);
+    el.addEventListener(eventName, handler, options);
   }
 
   const MENU_TYPE_TEXT = 'RECEIVING SIMULATOR';
@@ -63,6 +65,17 @@
     dom.pauseUiScaleInfo = document.getElementById('pause-ui-scale-info');
     dom.btnPauseTouch = document.getElementById('btn-pause-touch');
     dom.pauseTouchInfo = document.getElementById('pause-touch-info');
+    dom.pauseHotkeysRow = document.querySelector('.pause-hotkeys-row');
+    dom.btnPauseHotkeys = document.getElementById('btn-pause-hotkeys');
+    dom.pauseHotkeysInfo = document.getElementById('pause-hotkeys-info');
+
+    dom.hotkeysModal = document.getElementById('hotkeys-modal');
+    dom.hkStatusBanner = document.getElementById('hk-status-banner');
+    dom.hkCategoriesGrid = document.getElementById('hk-categories-grid');
+    dom.btnHotkeysRestore = document.getElementById('btn-hotkeys-restore');
+    dom.btnHotkeysRestoreFtr = document.getElementById('btn-hotkeys-restore-ftr');
+    dom.btnHotkeysClose = document.getElementById('btn-hotkeys-close');
+    dom.btnHotkeysDone = document.getElementById('btn-hotkeys-done');
 
     dom.saveLoadModal = document.getElementById('save-load-modal');
     dom.slmTitle = document.getElementById('slm-title');
@@ -334,6 +347,24 @@
     if (dom.infoModal) {
       dom.infoModal.classList.toggle('active', infoOpen);
     }
+    const pcBrowser = !isMobileOrTabletDevice();
+    if (!pcBrowser && state.hotkeysModalOpen) {
+      state.hotkeysModalOpen = false;
+      state.listeningActionId = null;
+    }
+    if (dom.pauseHotkeysRow) {
+      dom.pauseHotkeysRow.style.display = pcBrowser ? '' : 'none';
+    }
+    if (dom.btnPauseHotkeys) {
+      dom.btnPauseHotkeys.disabled = !pcBrowser;
+    }
+    if (dom.hotkeysModal) {
+      dom.hotkeysModal.classList.toggle('active', Boolean(pcBrowser && state.hotkeysModalOpen));
+    }
+    if (dom.pauseHotkeysInfo && global.DSDKeybinds) {
+      const custom = typeof global.DSDKeybinds.isCustomized === 'function' && global.DSDKeybinds.isCustomized();
+      dom.pauseHotkeysInfo.textContent = custom ? 'CUSTOM' : 'DEFAULT';
+    }
     if (dom.hudPauseBtn) {
       dom.hudPauseBtn.style.display = mainOpen ? 'none' : 'flex';
     }
@@ -440,7 +471,7 @@
     if (global.DSDGame && typeof global.DSDGame.getVersion === 'function') {
       return global.DSDGame.getVersion();
     }
-    return global.DSD_GAME_VERSION || 'v0.1.06-0001';
+    return global.DSD_GAME_VERSION || 'v0.1.07-0001';
   }
 
   function openInfoModal(kind) {
@@ -450,6 +481,18 @@
       dom.mimTitle.innerHTML = fmtIconHtml(isTutorial ? '[[ico:book]] TRAINING TUTORIAL' : '[[ico:info]] ABOUT 3D DSD RECEIVING SIMULATOR');
     }
     if (dom.mimBody) {
+      const kb = global.DSDKeybinds;
+      const getLbl = (id, fallback, style) => (kb && typeof kb.getActionKeyLabel === 'function')
+        ? (kb.getActionKeyLabel(id, style || 'infotip') || fallback)
+        : fallback;
+      const moveKeys = getLbl('moveForward', 'W') + getLbl('moveLeft', 'A') + getLbl('moveBackward', 'S') + getLbl('moveRight', 'D');
+      const interactKey = getLbl('interact', 'E');
+      const jackKey = getLbl('palletJack', 'Space');
+      const scannerKey = getLbl('toggleScanner', 'F');
+      const receiptsKey = getLbl('toggleReceiptsBar', 'V');
+      const prevRecKey = getLbl('receiptPrev', '←', 'arrow');
+      const nextRecKey = getLbl('receiptNext', '→', 'arrow');
+
       if (isTutorial) {
         dom.mimBody.innerHTML = `
           <div class="mim-notice-box">
@@ -459,8 +502,8 @@
           <div class="mim-section">
             <h4>QUICK FIELD BRIEFING</h4>
             <ul>
-              <li><strong>Side Door &amp; Dock Trucks:</strong> Open doors with <code>[E]</code>, let drivers in, inspect temp &amp; verify items with Handheld Scanner <code>[F]</code>, then print &amp; hand over Store Receipts.</li>
-              <li><strong>Warehouse Trucks (Dept 01):</strong> Prioritize Dept 01 trailers first to avoid Priority Adherence penalties. Hitch the Electric Walkie Jack with <code>[Space]</code> and haul pallets into matching <strong>F / C / D</strong> staging zones.</li>
+              <li><strong>Side Door &amp; Dock Trucks:</strong> Open doors with <code>[${escapeHtml(interactKey)}]</code>, let drivers in, inspect temp &amp; verify items with Handheld Scanner <code>[${escapeHtml(scannerKey)}]</code>, then print &amp; hand over Store Receipts.</li>
+              <li><strong>Warehouse Trucks (Dept 01):</strong> Prioritize Dept 01 trailers first to avoid Priority Adherence penalties. Hitch the Electric Walkie Jack with <code>[${escapeHtml(jackKey)}]</code> and haul pallets into matching <strong>F / C / D</strong> staging zones.</li>
               <li><strong>End-of-Shift Checklist:</strong> Resolve Night Drops, Backstock Putaway &amp; Audit, Claims Totes, Recall Cart, Home Office Tasks, and Daily Paper Filing before <strong>2:00 PM</strong>.</li>
             </ul>
           </div>
@@ -474,7 +517,7 @@
           <div class="mim-section">
             <h4>CONTROLS (DESKTOP &amp; MOBILE)</h4>
             <ul>
-              <li><strong>Desktop:</strong> Click viewport to lock mouse · <code>WASD</code> Move · <code>[E]</code> Interact / Doors / Drivers / Terminal · <code>[Space]</code> Walkie Jack / Pallets · <code>[F]</code> Handheld Scanner · <code>[V]</code> / <code>[←][→]</code> Held Receipts Bar · <code>[ESC]</code> Pause Menu.</li>
+              <li><strong>Desktop:</strong> Click viewport to lock mouse · <code>${escapeHtml(moveKeys)}</code> Move · <code>[${escapeHtml(interactKey)}]</code> Interact / Doors / Drivers / Terminal · <code>[${escapeHtml(jackKey)}]</code> Walkie Jack / Pallets · <code>[${escapeHtml(scannerKey)}]</code> Handheld Scanner · <code>[${escapeHtml(receiptsKey)}]</code> / <code>[${escapeHtml(prevRecKey)}][${escapeHtml(nextRecKey)}]</code> Held Receipts Bar · <code>[ESC]</code> Pause Menu.</li>
               <li><strong>Mobile / Touch:</strong> Left thumbpad to walk · Right screen drag to look · Context action buttons appear automatically above the dock bar · Tap <strong>MENU</strong> top-right to Pause or Save.</li>
             </ul>
           </div>
@@ -510,9 +553,93 @@
     playClick();
   }
 
+  function setHotkeysBanner(msg, tone) {
+    if (!dom.hkStatusBanner) return;
+    dom.hkStatusBanner.textContent = msg || 'Select an action key badge below to reassign its hotkey.';
+    dom.hkStatusBanner.classList.remove('is-listening', 'is-error', 'is-ok');
+    if (tone === 'listening') dom.hkStatusBanner.classList.add('is-listening');
+    else if (tone === 'error') dom.hkStatusBanner.classList.add('is-error');
+    else if (tone === 'ok') dom.hkStatusBanner.classList.add('is-ok');
+  }
+
+  function renderHotkeysModal() {
+    if (!dom.hkCategoriesGrid || !global.DSDKeybinds) return;
+    const cats = global.DSDKeybinds.getCategories();
+    const actions = global.DSDKeybinds.getAllActions();
+
+    dom.hkCategoriesGrid.innerHTML = cats.map((cat) => {
+      const catActions = actions.filter((a) => a.category === cat.id);
+      if (catActions.length === 0) return '';
+      const rowsHtml = catActions.map((a) => {
+        const isListening = state.listeningActionId === a.id;
+        const badgeText = isListening ? 'PRESS KEY...' : a.keyLabel;
+        return `
+          <div class="hk-row ${isListening ? 'is-listening' : ''}">
+            <div class="hk-row-info">
+              <div class="hk-row-label">${escapeHtml(a.label)}</div>
+              <div class="hk-row-desc">${escapeHtml(a.description)}</div>
+            </div>
+            <div class="hk-row-controls">
+              ${a.isCustom ? `<button type="button" class="hk-reset-btn" data-hk-reset="${escapeHtml(a.id)}" title="Reset to default (${escapeHtml(global.DSDKeybinds.formatKeyLabel(a.defaultCode))})">↺</button>` : ''}
+              <button type="button" class="hk-bind-btn ${a.isCustom ? 'is-custom' : ''} ${isListening ? 'is-listening' : ''}" data-hk-bind="${escapeHtml(a.id)}">${escapeHtml(badgeText)}</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <section class="hk-category-card" aria-label="${escapeHtml(cat.title)}">
+          <div class="hk-cat-hdr">
+            <span class="hk-cat-title">${escapeHtml(cat.title)}</span>
+            <span class="hk-cat-sub">${escapeHtml(cat.subtitle)}</span>
+          </div>
+          <div class="hk-rows">${rowsHtml}</div>
+        </section>
+      `;
+    }).join('');
+  }
+
+  function isMobileOrTabletDevice(env) {
+    const e = env || {};
+    const ua = String(e.userAgent !== undefined ? e.userAgent : ((global.navigator && global.navigator.userAgent) || ''));
+    const maxTouch = Number(e.maxTouchPoints !== undefined ? e.maxTouchPoints : ((global.navigator && global.navigator.maxTouchPoints) || 0));
+    const coarsePointer = e.coarsePointer !== undefined
+      ? Boolean(e.coarsePointer)
+      : Boolean(global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
+
+    const mobileOrTabletUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Tablet|PlayBook|Silk/i.test(ua) ||
+      (/Macintosh/i.test(ua) && maxTouch > 1);
+    if (mobileOrTabletUa) return true;
+    if (coarsePointer) return true;
+    if (!env && global.DSDUIScale && typeof global.DSDUIScale.detectTabletEnvironment === 'function' && global.DSDUIScale.detectTabletEnvironment()) {
+      return true;
+    }
+    return false;
+  }
+
+  function openHotkeysModal(silent) {
+    if (!dom.hotkeysModal || isMobileOrTabletDevice()) return false;
+    state.hotkeysModalOpen = true;
+    state.listeningActionId = null;
+    renderHotkeysModal();
+    setHotkeysBanner('Select an action key badge below to reassign its hotkey.', 'info');
+    syncOverlaysFromGame();
+    if (!silent) playClick();
+    return true;
+  }
+
+  function closeHotkeysModal(silent) {
+    state.hotkeysModalOpen = false;
+    state.listeningActionId = null;
+    syncOverlaysFromGame();
+    if (!silent) playClick();
+  }
+
   function closePauseMenu(silent) {
     if (!global.DSDGame) return;
     state.pauseSubmenu = 'main';
+    state.hotkeysModalOpen = false;
+    state.listeningActionId = null;
     global.DSDGame.setSaveLoadModalOpen(false);
     global.DSDGame.setInfoModalOpen(false);
     global.DSDGame.setPauseMenuOpen(false);
@@ -540,6 +667,16 @@
 
   function togglePauseMenu() {
     if (!global.DSDGame) return;
+    if (state.hotkeysModalOpen) {
+      if (state.listeningActionId) {
+        state.listeningActionId = null;
+        renderHotkeysModal();
+        setHotkeysBanner('Reassignment canceled.', 'info');
+      } else {
+        closeHotkeysModal();
+      }
+      return;
+    }
     if (global.DSDGame.isSaveLoadModalOpen()) {
       closeSaveLoadModal();
       return;
@@ -652,6 +789,51 @@
     global.addEventListener('dsd-touch-controls-change', () => {
       syncAudioControls();
     });
+    global.addEventListener('dsd-keybinds-change', () => {
+      if (state.hotkeysModalOpen) renderHotkeysModal();
+      syncOverlaysFromGame();
+    });
+
+    bindPauseElOnce(global, 'keydown', (e) => {
+      if (!state.hotkeysModalOpen) return;
+      if (state.listeningActionId) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        if (e.code === 'Escape') {
+          state.listeningActionId = null;
+          renderHotkeysModal();
+          setHotkeysBanner('Reassignment canceled.', 'info');
+          playClick();
+          return;
+        }
+        if (global.DSDKeybinds) {
+          const actionId = state.listeningActionId;
+          const res = global.DSDKeybinds.setBinding(actionId, e.code);
+          if (res && res.ok) {
+            state.listeningActionId = null;
+            renderHotkeysModal();
+            const actions = global.DSDKeybinds.getAllActions();
+            const act = actions.find((x) => x.id === actionId);
+            const label = act ? act.label : actionId;
+            const keyName = global.DSDKeybinds.formatKeyLabel(res.code);
+            const swapNote = res.swappedLabel ? ' (swapped with ' + res.swappedLabel + ')' : '';
+            setHotkeysBanner('Assigned "' + label + '" to [' + keyName + ']' + swapNote + '.', 'ok');
+            playSuccess();
+          } else {
+            playError();
+            setHotkeysBanner((res && res.error) || 'Key cannot be assigned.', 'error');
+          }
+        }
+        return;
+      }
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        closeHotkeysModal();
+      }
+    }, true);
 
     if (dom.slmCloseBtn) {
       dom.slmCloseBtn.addEventListener('click', () => closeSaveLoadModal());
@@ -831,6 +1013,59 @@
         playClick();
       }
     });
+
+    bindPauseElOnce(dom.btnPauseHotkeys, 'click', () => {
+      openHotkeysModal();
+    });
+
+    bindPauseElOnce(dom.btnHotkeysClose, 'click', () => {
+      closeHotkeysModal();
+    });
+
+    bindPauseElOnce(dom.btnHotkeysDone, 'click', () => {
+      closeHotkeysModal();
+    });
+
+    const handleRestoreDefaults = () => {
+      state.listeningActionId = null;
+      if (global.DSDKeybinds && typeof global.DSDKeybinds.restoreDefaults === 'function') {
+        global.DSDKeybinds.restoreDefaults();
+      }
+      renderHotkeysModal();
+      setHotkeysBanner('All hotkeys restored to defaults.', 'ok');
+      playSuccess();
+    };
+    bindPauseElOnce(dom.btnHotkeysRestore, 'click', handleRestoreDefaults);
+    bindPauseElOnce(dom.btnHotkeysRestoreFtr, 'click', handleRestoreDefaults);
+
+    bindPauseElOnce(dom.hkCategoriesGrid, 'click', (e) => {
+      if (!global.DSDKeybinds) return;
+      const resetBtn = e.target.closest('[data-hk-reset]');
+      if (resetBtn) {
+        const actionId = resetBtn.getAttribute('data-hk-reset');
+        state.listeningActionId = null;
+        const res = global.DSDKeybinds.resetAction(actionId);
+        renderHotkeysModal();
+        if (res && res.ok) {
+          setHotkeysBanner('Reset hotkey to default [' + global.DSDKeybinds.formatKeyLabel(res.code) + '].', 'ok');
+          playClick();
+        }
+        return;
+      }
+      const bindBtn = e.target.closest('[data-hk-bind]');
+      if (bindBtn) {
+        const actionId = bindBtn.getAttribute('data-hk-bind');
+        state.listeningActionId = (state.listeningActionId === actionId) ? null : actionId;
+        renderHotkeysModal();
+        if (state.listeningActionId) {
+          const act = global.DSDKeybinds.getAllActions().find((x) => x.id === actionId);
+          setHotkeysBanner('Press a new key for "' + (act ? act.label : actionId) + '" (ESC to cancel)...', 'listening');
+        } else {
+          setHotkeysBanner('Reassignment canceled.', 'info');
+        }
+        playClick();
+      }
+    });
   }
 
   function init() {
@@ -859,6 +1094,11 @@
     closeSaveLoadModal: closeSaveLoadModal,
     openInfoModal: openInfoModal,
     closeInfoModal: closeInfoModal,
+    openHotkeysModal: openHotkeysModal,
+    closeHotkeysModal: closeHotkeysModal,
+    isHotkeysModalOpen: () => Boolean(state.hotkeysModalOpen),
+    isMobileOrTabletDevice: isMobileOrTabletDevice,
+    isPcBrowser: () => !isMobileOrTabletDevice(),
     isLogoTypewriterRunning: isLogoTypewriterRunning
   };
 })(window);

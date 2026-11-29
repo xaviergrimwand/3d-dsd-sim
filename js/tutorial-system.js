@@ -38,8 +38,43 @@
     return '';
   }
 
+  const HOTKEY_TOKEN_ACTION_MAP = Object.freeze({
+    E: 'interact',
+    F: 'toggleScanner',
+    R: 'quickScan',
+    T: 'nightDropTerminal',
+    Space: 'palletJack',
+    C: 'toggleCalendar',
+    K: 'toggleLegend',
+    L: 'toggleMessages',
+    P: 'toggleDeliveries',
+    B: 'toggleDoorLights',
+    V: 'toggleReceiptsBar',
+    W: 'moveForward',
+    A: 'moveLeft',
+    S: 'moveBackward',
+    D: 'moveRight',
+    '-': 'scannerMinus'
+  });
+
+  function getDynamicHotkeyLabel(token, style) {
+    const actionId = HOTKEY_TOKEN_ACTION_MAP[token];
+    if (!actionId || !global.DSDKeybinds || typeof global.DSDKeybinds.getActionKeyLabel !== 'function') {
+      return token;
+    }
+    return global.DSDKeybinds.getActionKeyLabel(actionId, style || 'infotip') || token;
+  }
+
+  function resolveDynamicHotkeyTokens(str) {
+    const raw = String(str === undefined || str === null ? '' : str);
+    if (!global.DSDKeybinds) return raw;
+    return raw
+      .replace(/\[\[key:(E|F|R|T|Space|C|K|L|P|B|V|W|A|S|D|-)\]\]/g, (_, tok) => '[[key:' + getDynamicHotkeyLabel(tok, 'infotip') + ']]')
+      .replace(/\[(E|F|R|T|Space|C|K|L|P|B|V|W|A|S|D)\]/g, (_, tok) => '[' + getDynamicHotkeyLabel(tok, 'infotip') + ']');
+  }
+
   function fmtRichText(str) {
-    return escapeHtml(str).replace(/\[\[ico:([a-zA-Z0-9_-]+)\]\]/g, (_, name) => fmtIco(name));
+    return escapeHtml(resolveDynamicHotkeyTokens(str)).replace(/\[\[ico:([a-zA-Z0-9_-]+)\]\]/g, (_, name) => fmtIco(name));
   }
 
   function formatInlineTokens(str) {
@@ -464,16 +499,16 @@
     {
       id: 'gui_message_log',
       chapter: 1,
-      title: '1.5 Message Log [M] / [L]',
-      desc: 'Center dispatch bar showing live dock alerts, truck arrivals, door alarms, and compliance updates:\n- Click the bar or press [[key:M]] / [[key:L]] anytime to filter past messages',
+      title: '1.5 Message Log [L]',
+      desc: 'Center dispatch bar showing live dock alerts, truck arrivals, door alarms, and compliance updates:\n- Click the bar or press [[key:L]] anytime to filter past messages',
       hudSpotlights: () => resolveCommandBarSpotlight(
-        { selector: '#hud-msg-bar', label: 'MESSAGE LOG [M]', role: 'target' },
+        { selector: '#hud-msg-bar', label: 'MESSAGE LOG [L]', role: 'target' },
         '#hud-msg-center.open',
         { selector: '#hud-msg-drawer', label: 'MESSAGE LOG HISTORY', role: 'target' }
       ),
       worldTarget: () => null,
       checklist: () => [
-        { label: 'Click Message Log or press [M] (optional), then click Next', done: hasInteractedWithControl('gui_message_log') }
+        { label: 'Click Message Log or press [L] (optional), then click Next', done: hasInteractedWithControl('gui_message_log') }
       ]
     },
     {
@@ -1704,7 +1739,7 @@
         const badgeTop = box.y > 28 ? (box.y - 24) : (box.y + box.h + 6);
         const badgeLeft = Math.max(6, Math.min(vw - 210, box.x));
         const icoHtml = box.role === 'source' ? fmtIco('receipt') : '';
-        badgesHtml += `<div class="tut-callout-tag ${box.role === 'source' ? 'is-source' : ''}" style="left:${badgeLeft}px;top:${badgeTop}px;">${icoHtml}${escapeHtml(box.label)}</div>`;
+        badgesHtml += `<div class="tut-callout-tag ${box.role === 'source' ? 'is-source' : ''}" style="left:${badgeLeft}px;top:${badgeTop}px;">${icoHtml}${escapeHtml(resolveDynamicHotkeyTokens(box.label))}</div>`;
       }
     });
 
@@ -1948,7 +1983,7 @@
     if (d.checklist) {
       const chkHtml = chkItems.map((c) => {
         const ico = fmtIco(c.done ? 'checkCircle' : 'target');
-        return '<div class="tut-chk-item ' + (c.done ? 'done' : 'todo') + '">' + ico + '<span>' + escapeHtml(c.label) + '</span></div>';
+        return '<div class="tut-chk-item ' + (c.done ? 'done' : 'todo') + '">' + ico + '<span>' + escapeHtml(resolveDynamicHotkeyTokens(c.label)) + '</span></div>';
       }).join('');
       if (state.renderCache.checklistHtml !== chkHtml) {
         state.renderCache.checklistHtml = chkHtml;
@@ -2279,6 +2314,11 @@
       state.dom = {};
     }
   }
+
+  global.addEventListener('dsd-keybinds-change', () => {
+    state.renderCache = {};
+    if (state.active) render();
+  });
 
   global.DSDTutorial = {
     CHAPTERS: CHAPTERS.slice(),
