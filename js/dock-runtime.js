@@ -4868,9 +4868,8 @@
           if (distToJack < 2.8) {
             takeElectricJack();
           } else {
-            showAlert('[[ico:claim]] ELECTRIC PALLET JACK REQUIRED! You cannot move pallets by hand. Take the electric jack first.');
+            showAlert('[[ico:claim]] ELECTRIC PALLET JACK REQUIRED! Take the electric jack staged between Docks 1 & 2 (or where parked) first.');
             SoundSystem.playErrorBuzzer();
-            showNotification('[[ico:claim]] Take the Electric Pallet Jack staged between Docks 1 & 2 (or where parked).', 'high');
           }
         }
       }
@@ -5006,7 +5005,7 @@
     function hitchPallet(pallet) {
       if (!pallet || pallet.isHitched) return;
       if (!player.hasElectricJack) {
-        showAlert('[[ico:claim]] ELECTRIC PALLET JACK REQUIRED! You cannot move pallets by hand. Take the electric jack first.');
+        showAlert('[[ico:claim]] ELECTRIC PALLET JACK REQUIRED! Take the electric jack staged between Docks 1 & 2 (or where parked) first.');
         SoundSystem.playErrorBuzzer();
         return;
       }

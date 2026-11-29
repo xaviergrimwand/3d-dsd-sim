@@ -104,8 +104,8 @@
       upper.includes('TO CHECK IN') ||
       upper.includes('OPEN BAY') ||
       upper.includes('OPEN DOCK DOOR') ||
-      upper.includes('[E] TO SIGN BILL OF LADING') ||
-      upper.includes('SCAN CASES [F]') ||
+      upper.includes('SIGN BILL OF LADING') ||
+      upper.includes('SCAN CASES WITH YOUR HAND SCANNER') ||
       upper.includes('PHASE 2 ACTIVE') ||
       upper.includes('DEPT 60 SUPPLY DELIVERY')
     ) {
@@ -254,11 +254,30 @@
     if (!dom.wrap) cacheDom();
 
     const priority = classifyPriority(text, explicitPriority);
+    const nowMs = Date.now();
+    const dedupeMs = opts && Number.isFinite(opts.dedupeMs) ? opts.dedupeMs : 3500;
+    if (!(opts && opts.allowDuplicate) && dedupeMs > 0) {
+      const scanLimit = Math.min(history.length, 5);
+      for (let i = 0; i < scanLimit; i++) {
+        const existing = history[i];
+        if (
+          existing &&
+          existing.text === text &&
+          existing.priority === priority &&
+          typeof existing.createdAtMs === 'number' &&
+          (nowMs - existing.createdAtMs) < dedupeMs
+        ) {
+          return existing;
+        }
+      }
+    }
+
     const entry = {
       id: nextId++,
       priority,
       time: getClockTime(),
-      text
+      text,
+      createdAtMs: nowMs
     };
     history.unshift(entry);
     if (history.length > MAX_HISTORY) history.length = MAX_HISTORY;

@@ -1387,7 +1387,7 @@
     if (typeof state.hooks.showNotification === 'function') {
       const recStr = truck.receiptNumber ? `#${truck.receiptNumber}` : '01-AUTO';
       state.hooks.showNotification(
-        `[[ico:warehouse]] WAREHOUSE BOL SIGNED! Receipt ${recStr} auto-finalized (+350 pts). Let ${truck.driverName} out Side Door!`,
+        `[[ico:warehouse]] WAREHOUSE BOL SIGNED! Receipt ${recStr} auto-finalized (+350 pts).`,
         'status'
       );
     }

@@ -2228,7 +2228,9 @@
         }
 
         SoundSystem.playSideDoorChime();
-        hooks.showNotification(`[[ico:bell]] ${doorKey} Arrival: ${d.driverName} (${d.carrier}) is waiting outside the Side Door.`, 'low');
+        if (d.type !== 'warehouse') {
+          hooks.showNotification(`[[ico:bell]] ${doorKey} Arrival: ${d.driverName} (${d.carrier}) is waiting outside the Side Door.`, 'low');
+        }
         this.updateDeliveryHud();
         return session;
       },
@@ -2369,16 +2371,18 @@
                   if (session.state === 'WAITING_EXIT' && sideRollupDoor.isOpen && sideRollupDoor.currentProgress >= 0.65) {
                     hooks.showNotification(`[[ico:document]] Handed printed receipt(s) to ${d.driverName} — exiting Side Door!`, 'status');
                   } else {
-                    hooks.showNotification(`[[ico:document]] Handed printed receipt(s) to ${d.driverName}! Use the Side Rollup Door button to let them out.`, 'high');
+                    session._exitNoticeKey = 'ready_door';
+                    hooks.showNotification(`[[ico:document]] Handed printed receipt(s) to ${d.driverName} — open the Side Door to let them out.`, 'status');
                   }
                 } else if (res && res.missing && res.missing.length > 0) {
+                  session._exitNoticeKey = 'needs_receipts';
                   hooks.showNotification(`[[ico:claim]] ${d.driverName} still needs printed receipt(s): ${res.missing.map((rn) => '#' + rn).join(', ')}.`, 'high');
                 }
               }
             });
           } else {
             SoundSystem.playButtonClick();
-            hooks.showNotification(`[[ico:claim]] ${d.driverName}: "Ready to head out — open the Side Rollup Door when you can!"`, 'high');
+            hooks.showNotification(`[[ico:chat]] ${d.driverName}: "Ready to head out — open the Side Door when you can!"`, 'status');
           }
         }
       },
@@ -2551,6 +2555,7 @@
 
       beginPendingExit: function (session) {
         if (!session) return;
+        session._exitNoticeKey = null;
         const d = session.delivery;
         const receiptsReady = !d || !window.DSDReceipts || window.DSDReceipts.areAllRequiredReceiptsHanded(d);
         const curPos = session.driver && session.driver.mesh ? session.driver.mesh.position : null;
@@ -3005,12 +3010,16 @@
             if (session.cart) {
               this.syncCartToDriverHands(session);
             }
-            hooks.showNotification(
-              receiptsReady
-                ? `[[ico:claim]] ${d.driverName} is waiting by the Side Door — use the Side Door button to let them out.`
-                : `[[ico:claim]] ${d.driverName} is waiting by the Side Door — hand over printed receipt(s) before letting them out.`,
-              'high'
-            );
+            const exitKey = receiptsReady ? 'ready_door' : 'needs_receipts';
+            if (session._exitNoticeKey !== exitKey) {
+              session._exitNoticeKey = exitKey;
+              hooks.showNotification(
+                receiptsReady
+                  ? `[[ico:claim]] ${d.driverName} is waiting by the Side Door — open the Side Door to let them out.`
+                  : `[[ico:claim]] ${d.driverName} is waiting by the Side Door — hand over printed receipt(s) before letting them out.`,
+                'high'
+              );
+            }
           }
           this.updateDeliveryHud();
         } else if (session.state === 'LEAVING') {
@@ -3026,7 +3035,6 @@
           session.state = 'WAITING_SIGN';
           session.driver.mesh.rotation.y = -Math.PI / 2;
           this.updateDeliveryHud();
-          hooks.showNotification(`[[ico:clipboard]] ${d.driverName} ready at receiving area to sign Bill of Lading for Bay ${d.dockBay}!`, 'low');
         } else if (session.state === 'VENDOR_WALK_TO_BAY') {
           const bay = (d && d.dockBay) ? d.dockBay : 3;
           const dd = dockDoors.find((dItem) => dItem.id === bay);
