@@ -94,6 +94,7 @@
     const context = ctx || {};
     const deliv = resolveBoxDelivery(hb, context);
     const overageMode = Boolean(context.overageDeliveryId);
+    const scannerOpen = Boolean(context.scannerOpen);
     const isCredit = Boolean(hb.isCredit);
     const isPlu = Boolean(hb.notScannable);
     const code = String(hb.code || '0000');
@@ -101,6 +102,7 @@
     const subtitle = (deliv && (deliv.carrier || deliv.vendor))
       ? `${deliv.carrier || deliv.vendor}${deliv.type === 'sidedoor' ? ' DSD Cart' : (deliv.dockBay ? ' · Dock ' + deliv.dockBay : '')}`
       : 'DSD Delivery Freight';
+    const openScannerAct = { key: 'Click / F', touch: 'SCANNER', touchCls: 'jack', verb: 'Open Handheld Scanner' };
 
     const meta = buildCaseMeta(hb, {
       dept: deliv && deliv.deptNo ? resolveDeptLabel(deliv.deptNo, context.catalog) : undefined,
@@ -117,12 +119,14 @@
         catChip: 'CREDIT 1u',
         meta: meta,
         chips: [codeChip, { cls: 'status-credit', text: hb.scanned ? '✓ CREDIT LOGGED' : 'NEG VENDOR CREDIT' }],
-        actions: [{
-          key: 'Click',
-          touch: 'SCAN BOX',
-          touchCls: 'scan',
-          verb: hb.scanned ? 'Credit Return Recorded' : 'Scan Return Credit Item'
-        }]
+        actions: (!scannerOpen && !hb.scanned)
+          ? [openScannerAct]
+          : [{
+            key: 'Click',
+            touch: 'SCAN CASE',
+            touchCls: 'scan',
+            verb: hb.scanned ? 'Credit Return Recorded' : 'Scan Return Credit Item'
+          }]
       };
     }
 
@@ -172,30 +176,47 @@
         catChipCls: 'hdr-ok',
         meta: meta,
         chips: [codeChip, { cls: 'status-ok', text: '✓ INPUTTED' }],
-        actions: [{
-          key: 'Click',
-          touch: 'SCAN BOX',
-          touchCls: 'scan',
-          verb: 'Scan Next Duplicate Case'
-        }]
+        actions: scannerOpen
+          ? [{
+            key: 'Click',
+            touch: 'SCAN CASE',
+            touchCls: 'scan',
+            verb: 'Scan Next Duplicate Case'
+          }]
+          : [openScannerAct]
       };
     }
 
     if (isPlu) {
       return {
-        tone: 'ok',
+        tone: scannerOpen ? 'ok' : 'warn',
         icon: 'plu',
         title: hb.name || 'Produce Case',
         subtitle: subtitle,
         catChip: 'PLU ONLY',
         meta: meta,
         chips: [codeChip, { text: 'NO BARCODE' }],
-        actions: [{
-          key: 'Type PLU',
-          touch: 'KEYPAD',
-          touchCls: 'scan',
-          verb: `Enter PLU ${code} + ENT on Scanner`
-        }]
+        actions: scannerOpen
+          ? [{
+            key: 'Type PLU',
+            touch: 'KEYPAD',
+            touchCls: 'scan',
+            verb: `Enter PLU ${code} + ENT on Scanner`
+          }]
+          : [openScannerAct]
+      };
+    }
+
+    if (!scannerOpen) {
+      return {
+        tone: 'warn',
+        icon: 'barcode',
+        title: hb.name || 'DSD Case',
+        subtitle: subtitle,
+        catChip: 'DSD CASE',
+        meta: meta,
+        chips: [codeChip, { text: 'PENDING SCAN' }],
+        actions: [openScannerAct]
       };
     }
 
@@ -208,8 +229,7 @@
       meta: meta,
       chips: [codeChip, { text: 'PENDING SCAN' }],
       actions: [
-        { key: 'Click', touch: 'SCAN BOX', touchCls: 'scan', verb: 'Scan Case Barcode' },
-        { key: 'F', touch: 'SCANNER', touchCls: 'scan', verb: 'Open Handheld Scanner' }
+        { key: 'Click', touch: 'SCAN CASE', touchCls: 'scan', verb: 'Scan Case Barcode' }
       ]
     };
   }
@@ -261,17 +281,7 @@
     }
 
     if (lc.labeled) {
-      return {
-        tone: 'ok',
-        icon: 'tag',
-        title: lc.name || 'Labeled Case',
-        subtitle: meta.binState === 'binned' ? 'Backstock Steel' : 'Floor Pallet',
-        catChip: 'LABELED',
-        catChipCls: 'hdr-ok',
-        meta: meta,
-        chips: [{ cls: 'mono', text: 'UPC ' + code }, { cls: 'status-ok', text: '✓ YELLOW INVENTORY STICKER' }],
-        actions: [{ key: 'Done', touch: 'LABELED', touchCls: 'neutral', verb: 'Ready for Receiving & Audit' }]
-      };
+      return adaptBackstockCase(lc, context);
     }
 
     if (isPlu) {
@@ -396,7 +406,7 @@
       catChip: 'BIN ' + (binLabel || 'BACKSTOCK'),
       meta: meta,
       chips: [{ cls: ic.notScannable ? 'plu' : 'mono', text: (ic.notScannable ? 'PLU ' : 'UPC ') + code }],
-      actions: [{ key: 'Click', touch: 'SCAN CASE', touchCls: 'scan', verb: 'Scan & Submit Shelf Count' }]
+      actions: [{ key: 'Click', touch: 'SCAN CASE', touchCls: 'scan', verb: 'Scan & Submit Bin Count' }]
     };
   }
 
@@ -528,7 +538,9 @@
       key: 'E / Click',
       touch: 'PICK UP',
       touchCls: 'use',
-      verb: isPlaced ? 'Pull Top Case from Shelf' : 'Pick Up & Slot on Matching Room Steel'
+      verb: isPlaced
+        ? 'Pull Case from Bin'
+        : (bc.labeled ? 'Pick Up & Slot on Matching Room Steel' : 'Pick Up Case')
     }];
 
     if (isPlaced) {
@@ -536,7 +548,7 @@
         ? Boolean(context.inventoryLocked)
         : Boolean(dr && typeof dr.isInventoryAuditFinalized === 'function' && dr.isInventoryAuditFinalized());
       if (!(bc.notScannable && !bc.labeled) && !invDone) {
-        actions.push({ key: 'F', touch: 'SCAN CASE', touchCls: 'scan', verb: 'Audit Shelf Count on Scanner' });
+        actions.push({ key: 'F', touch: 'SCAN CASE', touchCls: 'scan', verb: 'Audit Bin Count on Scanner' });
       }
       return {
         tone: bc.inventoried ? 'ok' : (bc.labeled ? 'info' : 'label'),
@@ -602,13 +614,14 @@
         subtitle: held ? `Carrying: ${held.name}` : 'Valid Steel Slot',
         catChip: 'VALID SLOT',
         catChipCls: 'hdr-ok',
+        specLabel: binCode ? 'BIN' : 'SPEC',
         chips: [
           linkedCount > 1
             ? { cls: 'status-ok', text: `LINK ROW ×${linkedCount} · ${linkedQty}u` }
             : { cls: 'status-ok', text: 'SLOT READY' },
-          binCode ? { text: `BIN ${binCode}` } : null
+          binCode ? { cls: 'bin-code', text: String(binCode).replace(/^BIN\s+/i, '') } : null
         ].filter(Boolean),
-        actions: [{ key: 'E / Click', touch: 'PLACE', touchCls: 'use', verb: linkedCount > 1 ? 'Place & Link Case on Shelf' : 'Place Case on Shelf' }]
+        actions: [{ key: 'E / Click', touch: 'PLACE', touchCls: 'use', verb: linkedCount > 1 ? 'Place & Link Case in Bin' : 'Place Case in Bin' }]
       };
     }
 
@@ -1731,7 +1744,7 @@
         title: held ? held.name : 'Carrying Backstock Case',
         catChip: held && held.unitsPerCase ? `${held.unitsPerCase}u` : 'CARRYING',
         facts: [{ key: 'HOLD', tokens: [{ cls: 'ti-st-neutral', text: 'AIM AT MATCHING STEEL SHELF SLOT' }] }],
-        actions: [{ key: 'E / Click', touch: 'PLACE', touchCls: 'use', verb: 'Place Case on Shelf' }]
+        actions: [{ key: 'E / Click', touch: 'PLACE', touchCls: 'use', verb: 'Place Case in Bin' }]
       };
     }
 

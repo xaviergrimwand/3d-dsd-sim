@@ -120,7 +120,7 @@
     if (typeof m.clearSession === 'function') m.clearSession();
     m.push('[[ico:siren]] SAMPLE ALERT: Unattended open dock doors or expired cold temps trigger penalties.', 'critical', { silent: true });
     m.push('[[ico:claim]] REMINDER: Close dock doors promptly after unloading and plug in the Electric Jack.', 'high', { silent: true });
-    m.push('[[ico:truck]] SCHEDULE: Warehouse Truck #010001, Vendor #201 & Vendor #143 queued for shift.', 'low', { silent: true });
+    m.push('[[ico:truck]] SCHEDULE: Warehouse Truck #110004, Vendor #201 & Vendor #143 queued for shift.', 'low', { silent: true });
     m.push('[[ico:checkCircle]] Tutorial Shift active — click Message Log filters above or tour the Command Bar.', 'status', { silent: true });
   }
 
@@ -143,7 +143,7 @@
             forcePattern: ['F', 'C', 'D'],
             etaHour: 11,
             etaMinute: 0,
-            invoiceNo: '010001'
+            invoiceNo: '110004'
           },
           {
             id: 'tut_ch1_vt_sample',
@@ -153,7 +153,7 @@
             dockBay: 2,
             etaHour: 11,
             etaMinute: 25,
-            invoiceNo: '900201'
+            invoiceNo: '884006'
           },
           {
             id: 'tut_ch1_sd_sample',
@@ -162,7 +162,7 @@
             driverName: 'Jordan Reyes',
             etaHour: 11,
             etaMinute: 45,
-            invoiceNo: '900143'
+            invoiceNo: '762006'
           }
         ],
         nightDrops: [],
@@ -187,7 +187,7 @@
             forcePattern: ['F', 'C', 'D'],
             etaHour: 6,
             etaMinute: 0,
-            invoiceNo: '010011'
+            invoiceNo: '110004'
           }
         ],
         nightDrops: [],
@@ -209,7 +209,7 @@
             driverName: 'Jordan Reyes',
             etaHour: 6,
             etaMinute: 5,
-            invoiceNo: '900143',
+            invoiceNo: '762006',
             hasCredit: false
           }
         ],
@@ -233,7 +233,7 @@
             dockBay: 2,
             etaHour: 6,
             etaMinute: 10,
-            invoiceNo: '900201',
+            invoiceNo: '884006',
             items: [
               { code: '20101', name: 'Organic Whole Milk Gal', qty: 16, cases: 2, unitsPerCase: 8, price: 4.50, type: 'refrigerated' },
               { code: '4011', name: 'Fresh Bananas 40lb Case', qty: 16, cases: 2, unitsPerCase: 8, price: 2.25, type: 'refrigerated', notScannable: true }
@@ -259,7 +259,7 @@
             driverName: 'Carla Ortiz',
             etaHour: 6,
             etaMinute: 20,
-            invoiceNo: '900154',
+            invoiceNo: '482005',
             items: [
               { code: '15401', name: 'Kettle Sea Salt Chips', qty: 24, cases: 3, unitsPerCase: 8, price: 3.25, type: 'ambient' },
               { code: '15402', name: 'BBQ Ridge Crisps', qty: 16, cases: 2, unitsPerCase: 8, price: 3.49, type: 'ambient' }
@@ -267,6 +267,7 @@
             shortage: { itemIndex: 0, dropCases: 1 },
             overage: { itemIndex: 1, addCases: 1 },
             hasCredit: true,
+            creditInvoiceNo: '482006',
             creditQty: 2
           }
         ],
@@ -282,7 +283,7 @@
       spawn: { station: 'terminal', offsetX: -2.4, offsetZ: 0.0, lookAtStation: 'terminal' },
       tutorialScript: {
         deliveries: [],
-        nightDrops: [{ vendorNo: '143', invoiceNo: '880143' }],
+        nightDrops: [{ vendorNo: '143', invoiceNo: '762006' }],
         homeOfficeTasks: [{ id: 'tut_ch6_ho1', type: 'shortage', isVendorShort: true, fromArchive: true, releaseMinute: 360 }],
         backstock: 'none',
         claimsItems: 'none'
@@ -392,11 +393,11 @@
           if (lh && lh.style.display !== 'none') {
             const rect = lh.getBoundingClientRect ? lh.getBoundingClientRect() : null;
             if (rect && rect.width > 0 && rect.height > 0) {
-              return [{ selector: '#lock-hint', label: 'MOUSE-LOOK TOGGLE', role: 'target' }];
+              return [{ selector: '#lock-hint', label: 'MOUSE-LOOK TOGGLE', role: 'target', dim: false }];
             }
           }
         }
-        return [{ selector: '#command-ribbon-bg', label: 'DOCK CONTROLS & HUD', role: 'target', padding: 0 }];
+        return [{ selector: '#command-ribbon-bg', label: 'DOCK CONTROLS & HUD', role: 'target', padding: 0, dim: false }];
       },
       worldTarget: () => null,
       checklist: (rt) => {
@@ -754,8 +755,8 @@
       id: 'wh_stage_pallets',
       chapter: 2,
       title: '2.4 Stage Dry (D), Cooler (C) & Freezer (F) Pallets',
-      desc: 'Haul each pallet [[key:Space]] into its color-coded floor zone:\n- `D` Dry floor (drop Dry first to clear insulated curtains)\n- `C` Light Blue Cooler · `F` Dark Blue Freezer',
-      hudSpotlights: () => [{ selector: '#hud-remaining-tracker', label: 'REMAINING PALLETS', role: 'target' }],
+      desc: 'Haul each pallet [[key:Space]] into its color-coded floor zone:\n- `D` Dry floor (drop Dry first to clear insulated curtains)\n- `C` Light Blue Cooler · `F` Dark Blue Freezer\n- Check the **Minimap** on the right to see any remaining pallets left to unload',
+      hudSpotlights: () => [],
       worldTarget: (rt) => {
         const hitched = (rt.pallets || []).find((p) => p.isHitched);
         if (hitched) {
@@ -763,8 +764,18 @@
           if (hitched.targetZone === 'C') return rt.stations.coolerZone;
           return rt.stations.dryZone;
         }
-        const nextPallet = (rt.pallets || []).find((p) => p.deliveryId === 'tut_ch2_wh' && p.status !== 'STAGED_CORRECT');
-        if (nextPallet) return { x: nextPallet.x, y: 0.7, z: nextPallet.z };
+        const zoneOrder = { D: 0, C: 1, F: 2 };
+        const remaining = (rt.pallets || []).filter((p) => p && p.deliveryId === 'tut_ch2_wh' && p.status !== 'STAGED_CORRECT');
+        if (remaining.length > 0) {
+          remaining.sort((a, b) => {
+            const za = zoneOrder[a.targetZone] !== undefined ? zoneOrder[a.targetZone] : 3;
+            const zb = zoneOrder[b.targetZone] !== undefined ? zoneOrder[b.targetZone] : 3;
+            if (za !== zb) return za - zb;
+            return (Number(b.z) || 0) - (Number(a.z) || 0);
+          });
+          const nextPallet = remaining[0];
+          return { x: nextPallet.x, y: 0.7, z: nextPallet.z };
+        }
         return rt.stations.dockDoor1;
       },
       checklist: (rt) => {
@@ -813,7 +824,7 @@
       chapter: 3,
       title: '3.1 Open Side Rollup Door & Admit Vendor',
       desc: 'Dry vendor **V#143** is waiting outside the East **Side Rollup Door**:\n- Press [[key:E]] on the green switch to raise the door\n- Click the driver [[key:E]] to bring their cart inside',
-      hudSpotlights: () => [{ selector: '#door-lights-panel', label: 'SD LIGHT AMBER', role: 'target' }],
+      hudSpotlights: () => [],
       worldTarget: (rt) => {
         const sess = (rt.sessions || []).find((s) => s.deliveryId === 'tut_ch3_sd');
         if (!rt.sideDoor.isOpen) return rt.stations.sideDoorButton;
@@ -876,8 +887,8 @@
       hudSpotlights: (rt) => {
         const sc = global.DSDReceipts && global.DSDReceipts.getScannerState ? global.DSDReceipts.getScannerState() : null;
         if (rt.modals.scannerOpen && sc) {
-          if (sc.screen === 'scanning') return [{ selector: '[data-tut="sc-scan-finalize"]', label: 'SCAN ITEMS THEN [F5] FINAL', role: 'target' }];
-          if (sc.screen === 'finalized') return [{ selector: '#key-f6', label: 'PRESS [F6] PRINT', role: 'target' }];
+          if (sc.screen === 'scanning') return [{ selector: '[data-tut="sc-scan-finalize"]', label: 'SCAN ITEMS THEN [F5] FINAL', role: 'target', dim: false }];
+          if (sc.screen === 'finalized') return [{ selector: '#key-f6', label: 'PRESS [F6] PRINT', role: 'target', dim: false }];
         }
         return [];
       },
@@ -910,7 +921,7 @@
       chapter: 4,
       title: '4.1 Check In Cold Truck V#201 & Open Dock 2',
       desc: 'Refrigerated truck **V#201** is at **Dock 2** while the driver waits at the **Side Door**:\n- Open the **Side Door** [[key:E]] and click the driver to check them in\n- Open **Dock 2** [[key:E]] so their trailer door opens',
-      hudSpotlights: () => [{ selector: '#door-lights-panel', label: 'SD & DOCK 2 LIGHTS', role: 'target' }],
+      hudSpotlights: () => [],
       worldTarget: (rt) => {
         const bay2 = (rt.doors || []).find((d) => d.id === 2);
         const sess = (rt.sessions || []).find((s) => s.deliveryId === 'tut_ch4_vt');
@@ -946,7 +957,9 @@
       chapter: 4,
       title: '4.2 Mandatory Temp Probe Before Header Entry',
       desc: 'Cold deliveries (`C` Chilled / `F` Frozen) require a **Temp Probe check** first:\n- Open V#201\'s **Paper Invoice** [[key:E]] if closed\n- Click **[ TEMP PROBE ]** (`<= 40°F` Chilled, `<= 10°F` Frozen) before creating a receipt',
-      hudSpotlights: () => [{ selector: '#btn-inv-temp', label: 'VERIFY COLD TEMP FIRST', role: 'target' }],
+      hudSpotlights: (rt) => (rt && rt.modals && rt.modals.invoiceOpen)
+        ? [{ selector: '#btn-inv-temp', label: 'VERIFY COLD TEMP FIRST', role: 'target' }]
+        : [],
       worldTarget: (rt) => {
         const sess = (rt.sessions || []).find((s) => s.deliveryId === 'tut_ch4_vt');
         return (sess && sess.driverPos) ? sess.driverPos : (rt.stations.dockDoor2 || null);
@@ -970,7 +983,7 @@
       hudSpotlights: (rt) => {
         const sc = global.DSDReceipts && global.DSDReceipts.getScannerState ? global.DSDReceipts.getScannerState() : null;
         if (rt.modals.scannerOpen && sc && sc.screen === 'scanning') {
-          return [{ selector: '[data-tut="sc-field-productCode"]', label: 'KEY PLU CODE HERE', role: 'target' }];
+          return [{ selector: '[data-tut="sc-field-productCode"]', label: 'KEY PLU CODE HERE', role: 'target', dim: false }];
         }
         return [];
       },
@@ -1041,7 +1054,7 @@
       hudSpotlights: (rt) => {
         const sc = global.DSDReceipts && global.DSDReceipts.getScannerState ? global.DSDReceipts.getScannerState() : null;
         if (rt.modals.scannerOpen && sc && sc.screen === 'scanning') {
-          return [{ selector: '[data-tut="sc-scan-credit"]', label: 'PRESS [-] FOR CREDIT', role: 'target' }];
+          return [{ selector: '[data-tut="sc-scan-credit"]', label: 'PRESS [-] FOR CREDIT', role: 'target', dim: false }];
         }
         if (rt.modals.invoiceOpen) {
           return [{ selector: '#inv-doc-tabs', label: 'SWITCH INVOICE / CREDIT TAB', role: 'target' }];
@@ -1133,8 +1146,8 @@
       hudSpotlights: (rt) => {
         const sc = global.DSDReceipts && global.DSDReceipts.getScannerState ? global.DSDReceipts.getScannerState() : null;
         if (rt.modals.scannerOpen && sc) {
-          if (sc.screen === 'home') return [{ selector: '[data-tut="sc-home-1"]', label: 'PRESS [2] SUPPLY ORDERS', role: 'target' }];
-          if (sc.screen === 'supply') return [{ selector: '[data-tut="sc-sup-order"]', label: 'ADD CASES THEN [F5] ORDER', role: 'target' }];
+          if (sc.screen === 'home') return [{ selector: '[data-tut="sc-home-1"]', label: 'PRESS [2] SUPPLY ORDERS', role: 'target', dim: false }];
+          if (sc.screen === 'supply') return [{ selector: '[data-tut="sc-sup-order"]', label: 'ADD CASES THEN [F5] ORDER', role: 'target', dim: false }];
         }
         return [];
       },
@@ -1169,8 +1182,8 @@
       hudSpotlights: (rt) => {
         const sc = global.DSDReceipts && global.DSDReceipts.getScannerState ? global.DSDReceipts.getScannerState() : null;
         if (rt.modals.scannerOpen && sc) {
-          if (sc.screen === 'home') return [{ selector: '[data-tut="sc-home-3"]', label: 'PRESS [4] MARKDOWN CLAIMS', role: 'target' }];
-          if (sc.screen === 'damage') return [{ selector: '[data-tut="sc-dmg-code"]', label: 'SCAN OR KEY CLAIM CODE', role: 'target' }];
+          if (sc.screen === 'home') return [{ selector: '[data-tut="sc-home-3"]', label: 'PRESS [4] MARKDOWN CLAIMS', role: 'target', dim: false }];
+          if (sc.screen === 'damage') return [{ selector: '[data-tut="sc-dmg-code"]', label: 'SCAN OR KEY CLAIM CODE', role: 'target', dim: false }];
         }
         return [];
       },
@@ -1234,9 +1247,9 @@
       hudSpotlights: (rt) => {
         const sc = global.DSDReceipts && global.DSDReceipts.getScannerState ? global.DSDReceipts.getScannerState() : null;
         if (rt.modals.scannerOpen && sc) {
-          if (sc.screen === 'home') return [{ selector: '[data-tut="sc-home-2"]', label: 'PRESS [3] BACKROOM INVENTORY', role: 'target' }];
-          if (sc.screen === 'inventory-menu') return [{ selector: '[data-tut="sc-inv-opt-0"]', label: 'SELECT [1] LABEL CASES', role: 'target' }];
-          if (sc.screen === 'label-cases') return [{ selector: '[data-tut="sc-lbl-code"]', label: 'SCAN OR KEY CASE', role: 'target' }];
+          if (sc.screen === 'home') return [{ selector: '[data-tut="sc-home-2"]', label: 'PRESS [3] BACKROOM INVENTORY', role: 'target', dim: false }];
+          if (sc.screen === 'inventory-menu') return [{ selector: '[data-tut="sc-inv-opt-0"]', label: 'SELECT [1] LABEL CASES', role: 'target', dim: false }];
+          if (sc.screen === 'label-cases') return [{ selector: '[data-tut="sc-lbl-code"]', label: 'SCAN OR KEY CASE', role: 'target', dim: false }];
         }
         return [];
       },
@@ -1264,7 +1277,7 @@
       hudSpotlights: (rt) => {
         const sc = global.DSDReceipts && global.DSDReceipts.getScannerState ? global.DSDReceipts.getScannerState() : null;
         if (rt.modals.scannerOpen && sc && sc.screen === 'inventory') {
-          return [{ selector: '[data-tut="sc-inv-upc"]', label: 'SCAN CASE -> [F5] FINALIZE', role: 'target' }];
+          return [{ selector: '[data-tut="sc-inv-upc"]', label: 'SCAN CASE -> [F5] FINALIZE', role: 'target', dim: false }];
         }
         return [];
       },
@@ -1301,7 +1314,7 @@
       chapter: 8,
       title: '8.3 Clear Closeout Tasks, Dock Jack & Punch Out',
       desc: 'Complete end-of-shift closeout:\n- Clear remaining Home Office tasks on Terminal `4. RECEIVING TASKS`\n- Return the Electric Jack to its charger and verify all dock doors are closed\n- Walk to the **Hallway Timeclock** (`12:00 PM` unlocked!) [[key:E]] to punch out',
-      hudSpotlights: () => [{ selector: '#hud-remaining-tracker', label: 'VERIFY REMAINING WORK', role: 'target' }],
+      hudSpotlights: () => [],
       worldTarget: (rt) => {
         const pendingHo = global.DSDReceipts && global.DSDReceipts.getPendingHomeOfficeTaskCount
           ? global.DSDReceipts.getPendingHomeOfficeTaskCount()
@@ -1372,7 +1385,7 @@
               <rect width="100%" height="100%" fill="white"></rect>
             </mask>
           </defs>
-          <rect width="100%" height="100%" fill="rgba(2, 6, 23, 0.56)" mask="url(#tut-spotlight-mask)"></rect>
+          <rect id="tut-spotlight-backdrop" width="100%" height="100%" fill="rgba(2, 6, 23, 0.56)" mask="url(#tut-spotlight-mask)"></rect>
           <g id="tut-spotlight-rings"></g>
         </svg>
         <div id="tutorial-callout-badges"></div>
@@ -1659,12 +1672,13 @@
         w: w,
         h: h,
         label: sp.label || '',
-        role: sp.role || 'target'
+        role: sp.role || 'target',
+        dim: sp.dim !== false
       });
     });
 
     if (rects.length === 0) {
-      d.spotlightLayer.classList.remove('active');
+      d.spotlightLayer.classList.remove('active', 'no-dim');
       if (state.renderCache.calloutBadgesHtml !== '') {
         state.renderCache.calloutBadgesHtml = '';
         d.calloutBadges.innerHTML = '';
@@ -1674,7 +1688,9 @@
       return;
     }
 
+    const shouldDim = rects.some((box) => box.dim);
     d.spotlightLayer.classList.add('active');
+    d.spotlightLayer.classList.toggle('no-dim', !shouldDim);
 
     let maskHtml = '<rect width="100%" height="100%" fill="white"></rect>';
     let ringsHtml = '';

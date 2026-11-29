@@ -75,6 +75,8 @@
         condAlerts.push(clean);
       } else if (c.cls === 'cond-warn') {
         warnAlerts.push(clean);
+      } else if (c.cls === 'bin-code') {
+        inlineDetails.push(clean.replace(/^BIN\s+/i, ''));
       } else if (/^BIN\s+/i.test(clean) || /^TARGET:\s*/i.test(clean) || /(\d+u\s*\/\s*cs|CREDIT|STACK|ITEMS INSIDE|COLLECTED|LINK ROW|LINKED)/i.test(clean)) {
         inlineDetails.push(clean);
       } else if (/^NO BARCODE$/i.test(clean)) {
@@ -121,7 +123,7 @@
       }).join(' <span class="ti-sep">·</span> ');
       rows.push(
         `<tr>` +
-          `<th scope="row" class="ti-k">SPEC</th>` +
+          `<th scope="row" class="ti-k">${escapeHtml(s.specLabel || 'SPEC')}</th>` +
           `<td class="ti-v">${formattedSpec}</td>` +
         `</tr>`
       );

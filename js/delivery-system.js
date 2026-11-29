@@ -392,8 +392,8 @@
         etaText: '6:15 AM',
         vendorNo: '154',
         deptNo: '15',
-        invoiceNo: '482109',
-        docNum: '482109',
+        invoiceNo: '482005',
+        docNum: '482005',
         seal: 'VERIFIED INTACT',
         tempZone: 'D',
         temp: 'Ambient (68°F)',
@@ -405,13 +405,13 @@
         isFinalized: false,
         completed: false,
         refused: false,
-        dialogueGreeting: "Hey there! Dave from Ridgeline Chip Co. Got 9 cases of chips and a small 2-item stale return credit. Here's Invoice #482109 and Credit #482110.",
+        dialogueGreeting: "Hey there! Dave from Ridgeline Chip Co. Got 9 cases of chips and a small 2-item stale return credit. Here's Invoice #482005 and Credit #482006.",
         invoiceItems: [
           { code: '1531', name: 'Original Ridgeline Chips 9oz', qty: 3, physicalQty: 2, price: 3.99, type: 'ambient' },
           { code: '1532', name: 'Smoky BBQ Chips 9oz', qty: 4, physicalQty: 5, price: 3.99, type: 'ambient' },
           { code: '1533', name: 'Sour Cream & Onion Chips 9oz', qty: 2, physicalQty: 2, price: 3.99, type: 'ambient' }
         ],
-        creditInvoiceNo: '482110',
+        creditInvoiceNo: '482006',
         creditItems: [
           { code: '1531', name: 'Original Ridgeline Chips 9oz', qty: 1, price: 3.99, type: 'ambient' },
           { code: '1533', name: 'Sour Cream & Onion Chips 9oz', qty: 1, price: 3.99, type: 'ambient' }
@@ -428,8 +428,8 @@
         etaText: '7:30 AM',
         vendorNo: '201',
         deptNo: '20',
-        invoiceNo: '884012',
-        docNum: '884012',
+        invoiceNo: '884006',
+        docNum: '884006',
         seal: 'KGS-SEAL-9921 [INTACT]',
         tempZone: 'C',
         temp: 'Chilled (36°F)',
@@ -460,8 +460,8 @@
         etaText: '9:15 AM',
         vendorNo: '151',
         deptNo: '15',
-        invoiceNo: '551024',
-        docNum: '551024',
+        invoiceNo: '551004',
+        docNum: '551004',
         seal: 'BW-8832 [VERIFIED]',
         tempZone: 'D',
         temp: 'Ambient (68°F)',
@@ -474,7 +474,7 @@
         completed: false,
         refused: false,
         dockBay: 1,
-        dialogueGreeting: "How's it going! Ray from Beverage Wholesalers at Bay 1. I'll unload the pallets onto the dock floor with your walkie, then check in Invoice #551024.",
+        dialogueGreeting: "How's it going! Ray from Beverage Wholesalers at Bay 1. I'll unload the pallets onto the dock floor with your walkie, then check in Invoice #551004.",
         invoiceItems: [
           { code: '1501', name: 'Cola 12-Pack', qty: 3, physicalQty: 3, price: 5.99, type: 'ambient' },
           { code: '1502', name: 'Lemon-Lime Soda 12pk', qty: 3, physicalQty: 3, price: 5.99, type: 'ambient' },
@@ -659,10 +659,10 @@
       if (invDeptNum) invDeptNum.textContent = `${delivery.deptNo || '—'}`;
       if (invDocLbl) invDocLbl.textContent = activeTab === 'credit' ? 'CREDIT MEMO #' : 'INVOICE #';
       if (activeTab === 'credit') {
-        const fallbackPlusOne = (parseInt(delivery.invoiceNo || delivery.docNum || '0', 10) || 0) > 0
-          ? String((parseInt(delivery.invoiceNo || delivery.docNum, 10) || 0) + 1).padStart(6, '0')
+        const fallbackCredit = (window.DSDCatalog && typeof window.DSDCatalog.getDerivedCreditInvoiceNo === 'function')
+          ? (window.DSDCatalog.getDerivedCreditInvoiceNo(delivery.invoiceNo || delivery.docNum, delivery.vendorNo, delivery.deptNo) || 'N/A')
           : 'N/A';
-        invDocNum.textContent = creditCount > 0 ? `${delivery.creditInvoiceNo || fallbackPlusOne}` : 'N/A (NO CREDIT)';
+        invDocNum.textContent = creditCount > 0 ? `${delivery.creditInvoiceNo || fallbackCredit}` : 'N/A (NO CREDIT)';
       } else {
         invDocNum.textContent = `${delivery.invoiceNo || delivery.docNum}`;
       }
@@ -843,7 +843,7 @@
         return;
       }
       if (hooks.getPlayer().hasElectricJack) {
-        hooks.showAlert('[[ico:claim]] Hands occupied! Drop/park the Electric Jack [Space] before reviewing invoice paperwork.');
+        hooks.showAlert('[[ico:claim]] Hands occupied! Drop or park the Electric Jack before reviewing invoice paperwork.');
         return;
       }
       if (window.DSDReceipts) window.DSDReceipts.enrichDelivery(delivery);
@@ -935,7 +935,7 @@
     function openWarehouseBol(delivery) {
       if (!delivery) return;
       if (hooks.getPlayer().hasElectricJack) {
-        hooks.showAlert('[[ico:claim]] Hands occupied! Drop/park the Electric Jack [Space] before signing the Bill of Lading.');
+        hooks.showAlert('[[ico:claim]] Hands occupied! Drop or park the Electric Jack before signing the Bill of Lading.');
         return;
       }
       currentOpenedBolDelivery = delivery;
@@ -965,7 +965,7 @@
       if (carrierEl) carrierEl.textContent = delivery.carrier || 'APEX LOGISTICS';
       if (deptEl) deptEl.textContent = delivery.deptNo || '01';
       if (vendorEl) vendorEl.textContent = delivery.vendorNo || '011';
-      if (docEl) docEl.textContent = delivery.invoiceNo || delivery.docNum || '901100';
+      if (docEl) docEl.textContent = delivery.invoiceNo || delivery.docNum || '110004';
       if (baySealEl) baySealEl.textContent = `BAY ${delivery.dockBay || '4'} · ${delivery.seal || 'VERIFIED'}`;
       if (dateEl) dateEl.textContent = formatDocDateShort(delivery);
 
@@ -1378,17 +1378,17 @@
           if (hasCred && invDone && !credDone) {
             showInvoiceAlertPopup(
               '[[ico:claim]] CREDIT MEMO STILL PENDING!',
-              `Main Invoice #${d.invoiceNo} is receipted, but you still need to check in Credit Memo #${d.creditInvoiceNo} on the Handheld Scanner [F] (using [NEG] mode) and press [DONE] before signing.`
+              `Main Invoice #${d.invoiceNo} is receipted, but you still need to check in Credit Memo #${d.creditInvoiceNo} on the Handheld Scanner (using [NEG] mode) and select [DONE] before signing.`
             );
           } else if (hasCred && credDone && !invDone) {
             showInvoiceAlertPopup(
               '[[ico:claim]] MAIN INVOICE STILL PENDING!',
-              `Credit Memo #${d.creditInvoiceNo} is receipted, but you still need to check in Main Invoice #${d.invoiceNo} on the Handheld Scanner [F] and press [DONE] before signing.`
+              `Credit Memo #${d.creditInvoiceNo} is receipted, but you still need to check in Main Invoice #${d.invoiceNo} on the Handheld Scanner and select [DONE] before signing.`
             );
           } else {
             showInvoiceAlertPopup(
               '[[ico:claim]] DSD CHECK-IN INCOMPLETE!',
-              `Standard Receiving Protocol requires opening your Handheld Scanner [F] to create a digital receipt (Vendor #${d.vendorNo}, Dept #${d.deptNo}, Invoice #${d.invoiceNo || d.docNum}) and pressing [DONE] before signing.`
+              `Standard Receiving Protocol requires opening your Handheld Scanner to create a digital receipt (Vendor #${d.vendorNo}, Dept #${d.deptNo}, Invoice #${d.invoiceNo || d.docNum}) and selecting [DONE] before signing.`
             );
           }
           return;
@@ -1399,7 +1399,7 @@
           SoundSystem.playErrorBuzzer();
           showInvoiceAlertPopup(
             '[[ico:claim]] CARGO NOT FULLY SCANNED!',
-            `Only ${scannedNonOver} of ${nonOverageBoxes.length} unflagged cases verified. Aim your scanner [F] at the shipment and press [SCAN] (or key PLU + Qty) — or flag any excess cases under [OVERAGE].`
+            `Only ${scannedNonOver} of ${nonOverageBoxes.length} unflagged cases verified. Aim your scanner at the shipment and select [SCAN] (or key PLU + Qty) — or flag any excess cases under [OVERAGE].`
           );
           return;
         }
@@ -1452,6 +1452,7 @@
       summaryText: null,
       summaryTone: null,
       summaryType: null,
+      summaryDoor: null,
       alertActive: null,
       listHtml: null
     };
@@ -1505,6 +1506,17 @@
         return receivingStarted ? 'RECEIVING' : 'CHECK IN';
       }
       return 'RECEIVING';
+    }
+
+    function resolveDeliveryDoorTag(d, session, isActive) {
+      if (session && session.doorKey) {
+        return session.doorKey;
+      }
+      if (d && isActive) {
+        if (d.type === 'sidedoor') return 'SD';
+        if (d.dockBay) return 'D' + d.dockBay;
+      }
+      return '-';
     }
 
     function renderPendingDeliveriesPanel() {
@@ -1608,7 +1620,15 @@
           }
           const barIcoEl = barSummaryEl.querySelector('.pd-bar-ico');
           const barTxtEl = barSummaryEl.querySelector('.pd-bar-txt');
+          const barDoorEl = barSummaryEl.querySelector('.pd-bar-door');
           const nextType = (summaryDelivery && summaryDelivery.type) ? String(summaryDelivery.type) : '';
+          let nextDoor = '';
+          if (summaryDelivery) {
+            const sumSess = getSess(summaryDelivery.id);
+            const sumWhActive = Boolean(summaryDelivery.type === 'warehouse' && (summaryDelivery.status === 'ARRIVED' || summaryDelivery.status === 'UNLOADING'));
+            const sumSessActive = Boolean(sumSess && sumSess.state !== 'FINISHED');
+            nextDoor = resolveDeliveryDoorTag(summaryDelivery, sumSess, sumWhActive || sumSessActive);
+          }
           if (barIcoEl && barTxtEl) {
             if (pdRenderCache.summaryType !== nextType) {
               pdRenderCache.summaryType = nextType;
@@ -1626,9 +1646,15 @@
               pdRenderCache.summaryText = summaryText;
               barTxtEl.textContent = summaryText;
             }
-          } else if (pdRenderCache.summaryText !== summaryText) {
+            if (barDoorEl && pdRenderCache.summaryDoor !== nextDoor) {
+              pdRenderCache.summaryDoor = nextDoor;
+              barDoorEl.textContent = nextDoor;
+              barDoorEl.classList.toggle('active', Boolean(nextDoor));
+            }
+          } else if (pdRenderCache.summaryText !== summaryText || pdRenderCache.summaryDoor !== nextDoor) {
             pdRenderCache.summaryText = summaryText;
-            barSummaryEl.textContent = summaryText;
+            pdRenderCache.summaryDoor = nextDoor;
+            barSummaryEl.textContent = nextDoor ? `${summaryText} · ${nextDoor}` : summaryText;
           }
         }
         if (alertDotEl) {
@@ -1669,13 +1695,7 @@
           rowClass += ' due-soon';
         }
 
-        let doorTag = '-';
-        if (session) {
-          doorTag = session.doorKey;
-        } else if (isActive) {
-          if (d.type === 'sidedoor') doorTag = 'SD';
-          else if (d.dockBay) doorTag = 'D' + d.dockBay;
-        }
+        const doorTag = resolveDeliveryDoorTag(d, session, isActive);
 
         let etaLabel = d.etaText || '6:00 AM';
         if (isWaitingOutside) {
@@ -2306,7 +2326,7 @@
           if (d.type === 'sidedoor') {
             openInvoice(d);
           } else if (d.type === 'warehouse') {
-            hooks.showNotification(`[[ico:clipboard]] Checked in ${d.driverName}. Open Bay ${d.dockBay} dock door [E] so trailer opens!`, 'low');
+            hooks.showNotification(`[[ico:clipboard]] Checked in ${d.driverName}. Open Bay ${d.dockBay} dock door so trailer opens!`, 'low');
             SoundSystem.playPaperRustle();
             session.state = 'MOVING_TO_DOCK_STAND';
             const stand = WAREHOUSE_DRIVER_STANDS[d.dockBay] || WAREHOUSE_DRIVER_STANDS[2];
@@ -2319,7 +2339,7 @@
           } else if (d.type === 'vendor_truck') {
             const bay = d.dockBay || 3;
             SoundSystem.playPaperRustle();
-            hooks.showNotification(`[[ico:clipboard]] Checked in ${d.driverName}. Open Bay ${bay} dock door [E] so vendor can open trailer & unload!`, 'low');
+            hooks.showNotification(`[[ico:clipboard]] Checked in ${d.driverName}. Open Bay ${bay} dock door so vendor can open trailer & unload!`, 'low');
             this.startVendorUnload(session);
           }
         } else if (session.state === 'AWAITING_PLAYER_UNLOAD') {
@@ -2349,7 +2369,7 @@
                   if (session.state === 'WAITING_EXIT' && sideRollupDoor.isOpen && sideRollupDoor.currentProgress >= 0.65) {
                     hooks.showNotification(`[[ico:document]] Handed printed receipt(s) to ${d.driverName} — exiting Side Door!`, 'status');
                   } else {
-                    hooks.showNotification(`[[ico:document]] Handed printed receipt(s) to ${d.driverName}! Press [E] on Side Rollup Door button to let them out.`, 'high');
+                    hooks.showNotification(`[[ico:document]] Handed printed receipt(s) to ${d.driverName}! Use the Side Rollup Door button to let them out.`, 'high');
                   }
                 } else if (res && res.missing && res.missing.length > 0) {
                   hooks.showNotification(`[[ico:claim]] ${d.driverName} still needs printed receipt(s): ${res.missing.map((rn) => '#' + rn).join(', ')}.`, 'high');
@@ -2358,7 +2378,7 @@
             });
           } else {
             SoundSystem.playButtonClick();
-            hooks.showNotification(`[[ico:claim]] ${d.driverName}: "Ready to head out — press [E] on the Side Rollup Door button when you can!"`, 'high');
+            hooks.showNotification(`[[ico:claim]] ${d.driverName}: "Ready to head out — open the Side Rollup Door when you can!"`, 'high');
           }
         }
       },
@@ -2965,8 +2985,8 @@
           }
           hooks.showNotification(
             d.type === 'vendor_truck' && d.dockBay
-              ? `[[ico:chat]] ${d.driverName} (${session.doorKey}) is waiting near Bay ${d.dockBay}: [E] to Check In`
-              : `[[ico:chat]] ${d.driverName} (${session.doorKey}) is inside by the Side Door: [E] to Check In`,
+              ? `[[ico:chat]] ${d.driverName} (${session.doorKey}) is waiting near Bay ${d.dockBay} — speak with driver to Check In.`
+              : `[[ico:chat]] ${d.driverName} (${session.doorKey}) is inside by the Side Door — speak with driver to Check In.`,
             'low'
           );
           this.updateDeliveryHud();
@@ -2987,8 +3007,8 @@
             }
             hooks.showNotification(
               receiptsReady
-                ? `[[ico:claim]] ${d.driverName} is waiting by the Side Door — push the Side Door button [E] to let them out.`
-                : `[[ico:claim]] ${d.driverName} is waiting by the Side Door — hand over printed receipt(s) [E] before letting them out.`,
+                ? `[[ico:claim]] ${d.driverName} is waiting by the Side Door — use the Side Door button to let them out.`
+                : `[[ico:claim]] ${d.driverName} is waiting by the Side Door — hand over printed receipt(s) before letting them out.`,
               'high'
             );
           }
@@ -3006,7 +3026,7 @@
           session.state = 'WAITING_SIGN';
           session.driver.mesh.rotation.y = -Math.PI / 2;
           this.updateDeliveryHud();
-          hooks.showNotification(`[[ico:clipboard]] ${d.driverName} ready at receiving area: [E] to sign Bill of Lading for Bay ${d.dockBay}!`, 'low');
+          hooks.showNotification(`[[ico:clipboard]] ${d.driverName} ready at receiving area to sign Bill of Lading for Bay ${d.dockBay}!`, 'low');
         } else if (session.state === 'VENDOR_WALK_TO_BAY') {
           const bay = (d && d.dockBay) ? d.dockBay : 3;
           const dd = dockDoors.find((dItem) => dItem.id === bay);
@@ -3017,7 +3037,7 @@
             session.currentWaypointIdx = 0;
           } else {
             session.state = 'VENDOR_WAIT_DOOR_OPEN';
-            hooks.showNotification(`[[ico:clock]] ${d.driverName} is at Bay ${bay} — open Dock Door ${bay} [E] so they can open their trailer.`, 'high');
+            hooks.showNotification(`[[ico:clock]] ${d.driverName} is at Bay ${bay} — open Dock Door ${bay} so they can open their trailer.`, 'high');
           }
           this.updateDeliveryHud();
         } else if (session.state === 'VENDOR_GETTING_OWN_JACK') {
@@ -3186,7 +3206,7 @@
           session.driver.mesh.rotation.y = 0;
           this.spawnCreditToteIfNeeded(session);
           this.updateDeliveryHud();
-          hooks.showNotification(`[[ico:box]] ${d.driverName} unloaded all pallets by Bay ${d.dockBay}! Scan cases [F], then [E] to sign.`, 'low');
+          hooks.showNotification(`[[ico:box]] ${d.driverName} unloaded all pallets by Bay ${d.dockBay}! Scan cases with your Hand Scanner, then sign with the driver.`, 'low');
         }
       },
 

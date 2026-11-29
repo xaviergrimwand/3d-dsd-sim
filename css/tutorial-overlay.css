@@ -24,6 +24,10 @@
   display: block;
 }
 
+#tutorial-spotlight-layer.no-dim #tut-spotlight-backdrop {
+  display: none;
+}
+
 #tutorial-spotlight-svg {
   width: 100%;
   height: 100%;

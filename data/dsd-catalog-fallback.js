@@ -7,6 +7,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "101":  {
                                                                "name":  "Gourmet Foods Inc.",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "582",
                                                                "products":  {
                                                                                 "1001":  {
                                                                                              "id":  "gf_cookies",
@@ -109,6 +110,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "102":  {
                                                                "name":  "Sunrise Natural Foods",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "214",
                                                                "products":  {
                                                                                 "1021":  {
                                                                                              "id":  "sn_granola",
@@ -195,6 +197,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "103":  {
                                                                "name":  "Metro Staples Distributors",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "247",
                                                                "products":  {
                                                                                 "1031":  {
                                                                                              "id":  "ms_ketchup",
@@ -286,6 +289,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "111":  {
                                                                "name":  "Sweet Tooth Distributors",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "318",
                                                                "products":  {
                                                                                 "1101":  {
                                                                                              "id":  "st_choc_bar",
@@ -372,6 +376,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "112":  {
                                                                "name":  "Novelty Candy Co.",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "335",
                                                                "products":  {
                                                                                 "1121":  {
                                                                                              "id":  "nc_glow_pops",
@@ -539,7 +544,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  12
                                                                                          }
                                                                             },
-                                                               "type":  "side_door"
+                                                               "type":  "side_door",
+                                                               "invoicePreamble":  "349"
                                                            }
                                                }
                                },
@@ -549,6 +555,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "121":  {
                                                                "name":  "Green Valley Farms",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "364",
                                                                "products":  {
                                                                                 "1201":  {
                                                                                              "id":  "gv_bananas",
@@ -705,6 +712,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "131":  {
                                                                "name":  "Power Rush Beverages",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "387",
                                                                "products":  {
                                                                                 "1301":  {
                                                                                              "id":  "pr_classic",
@@ -872,7 +880,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  12
                                                                                          }
                                                                             },
-                                                               "type":  "side_door"
+                                                               "type":  "side_door",
+                                                               "invoicePreamble":  "394"
                                                            },
                                                    "133":  {
                                                                "name":  "Thunder Strike Energy",
@@ -958,7 +967,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  12
                                                                                          }
                                                                             },
-                                                               "type":  "side_door"
+                                                               "type":  "side_door",
+                                                               "invoicePreamble":  "412"
                                                            }
                                                }
                                },
@@ -968,6 +978,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "141":  {
                                                                "name":  "Heritage Bread Co.",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "724",
                                                                "products":  {
                                                                                 "1421":  {
                                                                                              "id":  "hb_multigrain",
@@ -1054,6 +1065,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "142":  {
                                                                "name":  "Golden Crust Bakery",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "745",
                                                                "products":  {
                                                                                 "1431":  {
                                                                                              "id":  "gc_cheese_danish",
@@ -1140,6 +1152,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "143":  {
                                                                "name":  "Fresh Bakery Corp",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "762",
                                                                "products":  {
                                                                                 "1401":  {
                                                                                              "id":  "fb_wheat",
@@ -1247,6 +1260,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "151":  {
                                                                "name":  "Beverage Wholesalers",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "551",
                                                                "products":  {
                                                                                 "1501":  {
                                                                                              "id":  "bw_cola12",
@@ -1333,6 +1347,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "152":  {
                                                                "name":  "Sunshine Beverage Co.",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "519",
                                                                "products":  {
                                                                                 "1511":  {
                                                                                              "id":  "sb_apple_juice",
@@ -1419,6 +1434,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "153":  {
                                                                "name":  "Crunch Factory",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "536",
                                                                "products":  {
                                                                                 "1521":  {
                                                                                              "id":  "cf_cheese_crackers",
@@ -1505,6 +1521,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "154":  {
                                                                "name":  "Ridgeline Chip Co.",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "482",
                                                                "products":  {
                                                                                 "1531":  {
                                                                                              "id":  "rc_orig_chips",
@@ -1591,6 +1608,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "155":  {
                                                                "name":  "Twisted Pretzel Bros.",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "567",
                                                                "products":  {
                                                                                 "1541":  {
                                                                                              "id":  "tp_salted_pretzels",
@@ -1677,6 +1695,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "156":  {
                                                                "name":  "Golden Crunch Snacks",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "593",
                                                                "products":  {
                                                                                 "1551":  {
                                                                                              "id":  "gc_kettle_chips",
@@ -1768,6 +1787,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "201":  {
                                                                "name":  "Dairy Distributors",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "884",
                                                                "products":  {
                                                                                 "2001":  {
                                                                                              "id":  "dd_whole_milk",
@@ -1870,6 +1890,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "202":  {
                                                                "name":  "Sunrise Dairy Farms",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "815",
                                                                "products":  {
                                                                                 "2021":  {
                                                                                              "id":  "sd_org_milk",
@@ -1956,6 +1977,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "203":  {
                                                                "name":  "Valley Fresh Creamery",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "832",
                                                                "products":  {
                                                                                 "2031":  {
                                                                                              "id":  "vc_gouda",
@@ -2047,6 +2069,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "211":  {
                                                                "name":  "Prime Cut Meats Co.",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "628",
                                                                "products":  {
                                                                                 "2101":  {
                                                                                              "id":  "pc_ground_beef",
@@ -2214,7 +2237,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  8
                                                                                          }
                                                                             },
-                                                               "type":  "truck"
+                                                               "type":  "truck",
+                                                               "invoicePreamble":  "645"
                                                            },
                                                    "213":  {
                                                                "name":  "Golden Gate Proteins",
@@ -2300,7 +2324,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  12
                                                                                          }
                                                                             },
-                                                               "type":  "truck"
+                                                               "type":  "truck",
+                                                               "invoicePreamble":  "663"
                                                            }
                                                }
                                },
@@ -2310,6 +2335,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "221":  {
                                                                "name":  "Sunrise Fresh Produce",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "689",
                                                                "products":  {
                                                                                 "2201":  {
                                                                                              "id":  "gv_lettuce",
@@ -2466,6 +2492,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "231":  {
                                                                "name":  "Artisan Deli Supply",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "429",
                                                                "products":  {
                                                                                 "2301":  {
                                                                                              "id":  "ad_turkey_breast",
@@ -2633,7 +2660,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  12
                                                                                          }
                                                                             },
-                                                               "type":  "side_door"
+                                                               "type":  "side_door",
+                                                               "invoicePreamble":  "446"
                                                            },
                                                    "233":  {
                                                                "name":  "Signature Charcuterie",
@@ -2719,7 +2747,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  12
                                                                                          }
                                                                             },
-                                                               "type":  "side_door"
+                                                               "type":  "side_door",
+                                                               "invoicePreamble":  "463"
                                                            }
                                                }
                                },
@@ -2729,6 +2758,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "301":  {
                                                                "name":  "Frozen Foods Ltd",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "912",
                                                                "products":  {
                                                                                 "3001":  {
                                                                                              "id":  "ff_pizza",
@@ -2832,6 +2862,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "302":  {
                                                                "name":  "IcePack Entrees",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "928",
                                                                "products":  {
                                                                                 "3021":  {
                                                                                              "id":  "ip_lasagna",
@@ -2918,6 +2949,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "303":  {
                                                                "name":  "FrostyFarm Foods",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "945",
                                                                "products":  {
                                                                                 "3031":  {
                                                                                              "id":  "frf_blueberries",
@@ -3009,6 +3041,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "311":  {
                                                                "name":  "Arctic Protein Supply",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "174",
                                                                "products":  {
                                                                                 "3101":  {
                                                                                              "id":  "ap_chicken_breast",
@@ -3176,7 +3209,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  8
                                                                                          }
                                                                             },
-                                                               "type":  "truck"
+                                                               "type":  "truck",
+                                                               "invoicePreamble":  "186"
                                                            },
                                                    "313":  {
                                                                "name":  "Polar Peak Proteins",
@@ -3262,7 +3296,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  8
                                                                                          }
                                                                             },
-                                                               "type":  "truck"
+                                                               "type":  "truck",
+                                                               "invoicePreamble":  "198"
                                                            }
                                                }
                                },
@@ -3272,6 +3307,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "321":  {
                                                                "name":  "Crystal Clear Ice Co.",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "268",
                                                                "products":  {
                                                                                 "3201":  {
                                                                                              "id":  "ci_10lb",
@@ -3439,7 +3475,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  4
                                                                                          }
                                                                             },
-                                                               "type":  "side_door"
+                                                               "type":  "side_door",
+                                                               "invoicePreamble":  "284"
                                                            },
                                                    "323":  {
                                                                "name":  "Pure Stream Ice Co.",
@@ -3525,7 +3562,8 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                                                              "unitsPerCase":  8
                                                                                          }
                                                                             },
-                                                               "type":  "side_door"
+                                                               "type":  "side_door",
+                                                               "invoicePreamble":  "295"
                                                            }
                                                }
                                },
@@ -3535,6 +3573,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "401":  {
                                                                "name":  "CleanPro Industrial Supply",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "711",
                                                                "products":  {
                                                                                 "4001":  {
                                                                                              "id":  "cp_paper_towels",
@@ -3657,6 +3696,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "411":  {
                                                                "name":  "Wellness Direct Corp",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "783",
                                                                "products":  {
                                                                                 "4101":  {
                                                                                              "id":  "wd_shampoo",
@@ -3754,6 +3794,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "421":  {
                                                                "name":  "Happy Paws Pet Supply",
                                                                "type":  "side_door",
+                                                               "invoicePreamble":  "857",
                                                                "products":  {
                                                                                 "4201":  {
                                                                                              "id":  "hp_dog_food",
@@ -3848,6 +3889,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "501":  {
                                                                "name":  "Seasons Best Wholesale",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "964",
                                                                "products":  {
                                                                                 "5001":  {
                                                                                              "id":  "sb_charcoal",
@@ -3952,6 +3994,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "601":  {
                                                                "name":  "Retail Solutions Inc.",
                                                                "type":  "truck",
+                                                               "invoicePreamble":  "880",
                                                                "products":  {
                                                                                 "6001":  {
                                                                                              "id":  "rs_receipt_paper",
@@ -4046,6 +4089,7 @@ window.__DSD_CATALOG_FALLBACK__ = {
                                                    "011":  {
                                                                "name":  "Apex Logistics",
                                                                "type":  "warehouse",
+                                                               "invoicePreamble":  "110",
                                                                "products":  {
                                                                                 "0101":  {
                                                                                              "id":  "wh_cola",

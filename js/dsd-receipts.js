@@ -344,11 +344,43 @@
     return mm + '/' + dd + '/' + yr;
   }
 
+  function allocateReceiptVendorInvoiceNo(vendorNo, deptNo) {
+    const catalog = getCatalog();
+    const vKey = padDigits(vendorNo || '101', 3);
+    if (catalog && typeof catalog.allocateNextVendorInvoiceNo === 'function') {
+      return catalog.allocateNextVendorInvoiceNo(vKey, deptNo);
+    }
+    const preamble = (catalog && typeof catalog.getVendorInvoicePreamble === 'function')
+      ? catalog.getVendorInvoicePreamble(vKey, deptNo)
+      : (/^[1-9]\d{2}$/.test(vKey) ? vKey : '110');
+    state.fallbackSeqByVendor = state.fallbackSeqByVendor || {};
+    const nextSeq = (state.fallbackSeqByVendor[vKey] || 0) + 1;
+    if (nextSeq > 999) {
+      throw new Error('Invoice sequence overflow (>999) for vendor #' + vKey);
+    }
+    state.fallbackSeqByVendor[vKey] = nextSeq;
+    return preamble + String(nextSeq).padStart(3, '0');
+  }
+
+  function observeReceiptVendorInvoiceNo(vendorNo, invoiceNo, deptNo) {
+    const catalog = getCatalog();
+    if (catalog && typeof catalog.observeVendorInvoiceNo === 'function') {
+      catalog.observeVendorInvoiceNo(vendorNo, invoiceNo, deptNo);
+    }
+  }
+
   function getCreditInvoiceNo(delivery) {
     if (!delivery) return '';
     if (delivery.creditInvoiceNo) return padDigits(delivery.creditInvoiceNo, 6);
-    const base = parseInt(delivery.invoiceNo || delivery.docNum || '0', 10);
-    return base > 0 ? padDigits(base + 1, 6) : '';
+    const catalog = getCatalog();
+    if (catalog && typeof catalog.getDerivedCreditInvoiceNo === 'function') {
+      return catalog.getDerivedCreditInvoiceNo(delivery.invoiceNo || delivery.docNum, delivery.vendorNo, delivery.deptNo);
+    }
+    const baseStr = String(delivery.invoiceNo || delivery.docNum || '').replace(/\D/g, '');
+    if (baseStr.length !== 6) return '';
+    const preamble = /^[1-9]\d{2}$/.test(baseStr.slice(0, 3)) ? baseStr.slice(0, 3) : '110';
+    const seq = Math.min(999, Math.max(1, (parseInt(baseStr.slice(3), 10) || 0) + 1));
+    return preamble + String(seq).padStart(3, '0');
   }
 
 
@@ -563,13 +595,13 @@
       delivery.deptNo = padDigits(delivery.deptNo || '10', 2);
     }
 
-    // Authentic DSD invoice number: strictly 6 numeric digits (no PO/ASN prefixes)
+    // Authentic DSD invoice number: 6 numeric digits (3-digit vendor preamble + 001-999)
     const rawDigits = String(delivery.invoiceNo || delivery.docNum || '').replace(/\D/g, '');
-    if (rawDigits.length === 6) {
+    if (rawDigits.length === 6 && !/^000/.test(rawDigits) && !/000$/.test(rawDigits)) {
       delivery.invoiceNo = rawDigits;
+      observeReceiptVendorInvoiceNo(delivery.vendorNo, rawDigits, delivery.deptNo);
     } else {
-      const seed = parseInt(delivery.vendorNo, 10) * 1000 + parseInt(delivery.deptNo, 10) * 13 + 480000;
-      delivery.invoiceNo = String(seed).padStart(6, '0').slice(-6);
+      delivery.invoiceNo = allocateReceiptVendorInvoiceNo(delivery.vendorNo, delivery.deptNo);
     }
     delivery.docNum = delivery.invoiceNo;
 
@@ -754,7 +786,12 @@
       creditCreated: delivery.creditItems.length === 0
     };
     if (delivery.docStates.creditRequired) {
-      delivery.creditInvoiceNo = getCreditInvoiceNo(delivery);
+      if (!delivery.creditInvoiceNo) {
+        delivery.creditInvoiceNo = allocateReceiptVendorInvoiceNo(delivery.vendorNo, delivery.deptNo);
+      } else {
+        delivery.creditInvoiceNo = padDigits(delivery.creditInvoiceNo, 6);
+        observeReceiptVendorInvoiceNo(delivery.vendorNo, delivery.creditInvoiceNo, delivery.deptNo);
+      }
     }
     delivery._dsdEnriched = true;
     return delivery;
@@ -860,6 +897,9 @@
     }
     if (!/^\d{6}$/.test(invNo) || invNo === '000000') {
       return { ok: false, error: 'INVOICE MUST BE 6D' };
+    }
+    if (!/^[1-9]\d{2}(?!000)\d{3}$/.test(invNo)) {
+      return { ok: false, error: 'INV MUST BE XYZ001-999' };
     }
     if (catalog && !catalog.getDepartment(dNo)) {
       return { ok: false, error: 'UNKNOWN DEPT #' + dNo };
@@ -1243,6 +1283,9 @@
     if (!/^\d{6}$/.test(invoiceNo) || invoiceNo === '000000') {
       return { ok: false, error: 'Invoice # must be a valid 6-digit number.' };
     }
+    if (!/^[1-9]\d{2}(?!000)\d{3}$/.test(invoiceNo)) {
+      return { ok: false, error: 'Invoice # must follow XYZ001-XYZ999 format (100001-999999, suffix 001-999).' };
+    }
 
     // Header fields are editable; line items remain strictly read-only per 2D rules.
     rec.deptNo = deptNo;
@@ -1551,7 +1594,7 @@
 
   function togglePrintedReceiptHud(forceExpand) {
     if (!state.printedSlips || state.printedSlips.length === 0) {
-      notify('[[ico:printer]] No printed receipts held. Receipts can be printed from Terminal [2].', 'high');
+      notify('[[ico:printer]] No printed receipts held. Print receipts from the Terminal Receipts Ledger.', 'high');
       playBeep();
       return;
     }
@@ -2129,7 +2172,10 @@
       printedHudMinimized: Boolean(state.printedHudMinimized),
       terminalRecallCount: String(state.terminalRecallCount || ''),
       terminalLedgerMsg: String(state.terminalLedgerMsg || ''),
-      homeOfficeTasks: deepCloneData(state.homeOfficeTasks || [])
+      homeOfficeTasks: deepCloneData(state.homeOfficeTasks || []),
+      invoiceSequences: (getCatalog() && typeof getCatalog().exportInvoiceSequences === 'function')
+        ? getCatalog().exportInvoiceSequences()
+        : {}
     };
   }
 
@@ -2251,6 +2297,24 @@
     state.terminalRecallCount = String(data.terminalRecallCount || '');
     state.terminalLedgerMsg = String(data.terminalLedgerMsg || '');
     state.homeOfficeTasks = Array.isArray(data.homeOfficeTasks) ? deepCloneData(data.homeOfficeTasks) : [];
+
+    const catApi = getCatalog();
+    if (catApi) {
+      if (data.invoiceSequences && typeof catApi.importInvoiceSequences === 'function') {
+        catApi.importInvoiceSequences(data.invoiceSequences, { merge: true });
+      }
+      if (typeof catApi.observeVendorInvoiceNo === 'function') {
+        (state.processedReceipts || []).forEach((r) => {
+          if (r && r.vendorNo && r.invoiceNo) catApi.observeVendorInvoiceNo(r.vendorNo, r.invoiceNo, r.deptNo);
+        });
+        (state.nightDropInvoices || []).forEach((n) => {
+          if (n && n.vendorNo && n.invoiceNo) catApi.observeVendorInvoiceNo(n.vendorNo, n.invoiceNo, n.deptNo);
+        });
+        (state.resolvedNightDrops || []).forEach((n) => {
+          if (n && n.vendorNo && n.invoiceNo) catApi.observeVendorInvoiceNo(n.vendorNo, n.invoiceNo, n.deptNo);
+        });
+      }
+    }
 
     if (global.BackstockRacks && typeof global.BackstockRacks.syncInventoryVisuals === 'function') {
       global.BackstockRacks.syncInventoryVisuals(Boolean(state.scanner.inventory && state.scanner.inventory.finalized));

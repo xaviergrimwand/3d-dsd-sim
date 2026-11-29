@@ -12,7 +12,7 @@
    * - .XX     : minor milestone (2 digits)
    * - -XXXX   : incremental patches / bug fixes (4 digits)
    */
-  const GAME_VERSION = 'v0.1.05-0005';
+  const GAME_VERSION = 'v0.1.06-0001';
   global.DSD_GAME_VERSION = GAME_VERSION;
 
   const state = {
@@ -307,7 +307,7 @@
       if (snap.afterNoon && !snap.shiftEnded && !state.noonPunchOutNotified) {
         state.noonPunchOutNotified = true;
         if (typeof state.hooks.showNotification === 'function') {
-          state.hooks.showNotification('[[ico:clock]] 12:00 PM — Walk to the Hallway Timeclock [E] when ready to punch out for end of shift.', 'high');
+          state.hooks.showNotification('[[ico:clock]] 12:00 PM — Go to the Hallway Timeclock when ready to punch out for end of shift.', 'high');
         }
       }
     }
@@ -829,7 +829,7 @@
 
     global.ShiftClock.on('onPreShiftEndWarning', () => {
       if (typeof state.hooks.showNotification === 'function') {
-        state.hooks.showNotification('[[ico:claim]] 1:50 PM: 10 minutes until 2:00 PM shift end! Wrap up tasks & punch out at the Hallway Timeclock [E] before overtime.', 'high');
+        state.hooks.showNotification('[[ico:claim]] 1:50 PM: 10 minutes until 2:00 PM shift end! Wrap up tasks & punch out at the Hallway Timeclock before overtime.', 'high');
       }
     });
 
@@ -838,7 +838,7 @@
       if (evt.isStart) {
         if (typeof state.hooks.playDoorAlarm === 'function') state.hooks.playDoorAlarm();
         if (typeof state.hooks.showNotification === 'function') {
-          state.hooks.showNotification('[[ico:siren]] 2:00 PM OVERTIME ALERT: Scheduled shift ended! Punch out at the Hallway Timeclock [E] now — overtime penalties accrue every 10 min until 3:00 PM.', 'critical');
+          state.hooks.showNotification('[[ico:siren]] 2:00 PM OVERTIME ALERT: Scheduled shift ended! Punch out at the Hallway Timeclock now — overtime penalties accrue every 10 min until 3:00 PM.', 'critical');
         }
         updateHud(true);
         return;
@@ -852,7 +852,7 @@
           state.hooks.showNotification('[[ico:siren]] 3:00 PM HARD CUTOFF: Kicked off timeclock! Shift force-ended with -' + totalOtPts + ' pts in overtime penalties.', 'critical');
         } else {
           const timeLbl = evt.time && evt.time.formatted12h ? evt.time.formatted12h : ('2:' + String(evt.overtimeMinutes).padStart(2, '0') + ' PM');
-          state.hooks.showNotification('[[ico:siren]] OVERTIME PENALTY (-' + (Number(evt.penaltyPoints) || 100) + ' pts): ' + timeLbl + ' (' + evt.overtimeMinutes + 'm past 2:00 PM). Punch out at Timeclock [E] before 3:00 PM!', 'critical');
+          state.hooks.showNotification('[[ico:siren]] OVERTIME PENALTY (-' + (Number(evt.penaltyPoints) || 100) + ' pts): ' + timeLbl + ' (' + evt.overtimeMinutes + 'm past 2:00 PM). Punch out at the Hallway Timeclock before 3:00 PM!', 'critical');
         }
       }
       updateHud(true);

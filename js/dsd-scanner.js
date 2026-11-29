@@ -244,20 +244,26 @@
       resolved = (sc.inventory && sc.inventory.finalized) ? 'inventory-done' : 'inventory';
     }
 
-    // Keep an active open INITIAL receipt intact if the player holstered mid-scan
+    // Keep an active open INITIAL receipt intact if the player holstered mid-scan (for the same delivery)
+    let activeRecForOtherDelivery = false;
     const hasOpenReceipt = Boolean(
       sc.activeReceiptNo &&
       ['scanning', 'list', 'totals', 'totals-edit', 'confirm-finalize'].includes(sc.screen) &&
       (() => {
         const rec = findReceipt(sc.activeReceiptNo);
-        return rec && getReceiptStatus(rec) === 'INITIAL';
+        if (!rec || getReceiptStatus(rec) !== 'INITIAL') return false;
+        if (d && rec.deliveryId && d.id && rec.deliveryId !== d.id) {
+          activeRecForOtherDelivery = true;
+          return false;
+        }
+        return true;
       })()
     );
     if (hasOpenReceipt) {
       return;
     }
 
-    if (sc.screen === 'finalized') {
+    if (sc.screen === 'finalized' || activeRecForOtherDelivery) {
       resetScannerSession(d && !d.completed ? d : null, resolved);
       return;
     }
@@ -337,7 +343,7 @@
     d.observedTemp = actualTempStr;
     if (d.outOfTemp) {
       playError();
-      notify('[[ico:thermometer]] TEMP FAIL: ' + actualTempStr + ' — Click [REFUSE] on the Invoice window!', 5000);
+      notify('[[ico:thermometer]] TEMP FAIL: ' + actualTempStr + ' — Select REFUSE on the Invoice window!', 5000);
     } else {
       playSuccess();
       notify('[[ico:thermometer]] TEMP PROBE OK: ' + actualTempStr, 3500);
@@ -2842,7 +2848,7 @@
             getStats().setFlag('backstockInventoried', true);
             if (!inv.finalized && !inv.allAuditedNotified) {
               inv.allAuditedNotified = true;
-              notify('[[ico:clipboard]] All binned backstock cases audited! Press [+] then [ENT] on scanner to lock audit report.', 3600);
+              notify('[[ico:clipboard]] All binned backstock cases audited! Select [+] then [ENT] on the scanner to lock audit report.', 3600);
             }
           }
         }
@@ -3104,13 +3110,13 @@
     if (!headerMatchesDelivery) {
       playError();
       setScannerMessage('WRONG HEADER — EDIT IN [2]', 'warn');
-      notify('[[ico:claim]] Receipt #' + latestNo + ' saved, but header differs from paperwork! Edit Receipt Header in Terminal [2].', 'high');
+      notify('[[ico:claim]] Receipt #' + latestNo + ' saved, but header differs from paperwork! Edit Receipt Header in the Terminal Receipts Ledger.', 'high');
     } else if (!bothDone) {
       playSuccess();
       const needsInvoice = Boolean(d.docStates.invoiceRequired && !d.docStates.invoiceCreated);
       const remainingLabel = needsInvoice ? 'Invoice' : 'Credit';
       setScannerMessage('', 'ok');
-      notify('[[ico:checkCircle]] Receipt #' + latestNo + ' finalized! Press ENTER to continue for remaining ' + remainingLabel + ' receipt.', 4500);
+      notify('[[ico:checkCircle]] Receipt #' + latestNo + ' finalized! Select ENTER to continue for remaining ' + remainingLabel + ' receipt.', 4500);
     } else {
       playSuccess();
       d.receiptCreated = true;

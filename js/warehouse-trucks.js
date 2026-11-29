@@ -114,11 +114,11 @@
     hooks: {},
     schedule: [], // All scheduled deliveries (warehouse + vendor_truck + sidedoor) sorted by ETA
     palletCounter: 1,
-    invoiceSeed: 901100,
+    fallbackSeqByVendor: {},
     shiftLimits: {
-      dryRemaining: 10,
-      chilledRemaining: 8,
-      frozenRemaining: 8
+      dryRemaining: 8,
+      chilledRemaining: 6,
+      frozenRemaining: 6
     },
     priorityWarnedDeliveryIds: {}
   };
@@ -133,9 +133,9 @@
       shiftEndHour: 14,
       minWarehouseTrucksPerDay: 1,
       maxWarehouseTrucksPerDay: 2,
-      maxDryPallets: 10,
-      maxChilledPallets: 8,
-      maxFrozenPallets: 8,
+      maxDryPallets: 8,
+      maxChilledPallets: 6,
+      maxFrozenPallets: 6,
       warehouseMinPallets: 6,
       warehouseMaxPallets: 20
     };
@@ -171,9 +171,27 @@
     return byZone;
   }
 
-  function nextInvoiceNo() {
-    state.invoiceSeed += randInt(7, 43);
-    return String(state.invoiceSeed);
+  function allocateVendorInvoiceNo(vendorNo, deptNo) {
+    const vKey = String(vendorNo || '011').trim().padStart(3, '0').slice(-3);
+    if (global.DSDCatalog && typeof global.DSDCatalog.allocateNextVendorInvoiceNo === 'function') {
+      return global.DSDCatalog.allocateNextVendorInvoiceNo(vKey, deptNo);
+    }
+    const preamble = (global.DSDCatalog && typeof global.DSDCatalog.getVendorInvoicePreamble === 'function')
+      ? global.DSDCatalog.getVendorInvoicePreamble(vKey, deptNo)
+      : (/^[1-9]\d{2}$/.test(vKey) ? vKey : '110');
+    const nextSeq = (state.fallbackSeqByVendor[vKey] || 0) + 1;
+    if (nextSeq > 999) {
+      throw new Error('Invoice sequence overflow (>999) for vendor #' + vKey);
+    }
+    state.fallbackSeqByVendor[vKey] = nextSeq;
+    return preamble + String(nextSeq).padStart(3, '0');
+  }
+
+  function observeVendorInvoiceNo(vendorNo, invoiceNo, deptNo) {
+    if (!vendorNo || !invoiceNo) return;
+    if (global.DSDCatalog && typeof global.DSDCatalog.observeVendorInvoiceNo === 'function') {
+      global.DSDCatalog.observeVendorInvoiceNo(vendorNo, invoiceNo, deptNo);
+    }
   }
 
   function pickDriverName(idx) {
@@ -182,10 +200,10 @@
 
   /**
    * Allocates a warehouse trailer temperature plan:
-   * - Total daily warehouse caps: 10 dry ('D'), 8 chilled ('C'), 8 frozen ('F') across all trucks
+   * - Total daily warehouse caps: 8 dry ('D'), 6 chilled ('C'), 6 frozen ('F') across all trucks
    * - Three pure warehouse truck types:
-   *     1) All Dry: ['D'] (6-10 pallets)
-   *     2) Frozen & Chilled: ['F', 'C'] (6-16 pallets)
+   *     1) All Dry: ['D'] (6-8 pallets)
+   *     2) Frozen & Chilled: ['F', 'C'] (6-12 pallets)
    *     3) All Three: ['F', 'C', 'D'] (6-20 pallets)
    * - Pair-aligned counts per temp zone so side-by-side lanes stay uniform
    * - Strictly ordered ['F', 'C', 'D'] (frozen in back, chilled next, then dry toward dock door)
@@ -260,7 +278,8 @@
     const patternBudget = chosenPattern.reduce((s, z) => s + budgetFor(z), 0);
     if (patternBudget < chosenPattern.length * 2) return [];
 
-    const clampedTarget = Math.min(20, Math.max(6, Math.min(requestedTotal, patternBudget)));
+    const maxCap = Math.min(20, Math.max(6, Number(opts && opts.maxPallets) || 20));
+    const clampedTarget = Math.min(maxCap, Math.max(6, Math.min(requestedTotal, patternBudget)));
     const counts = { F: 0, C: 0, D: 0 };
 
     // Split in even pairs (2 pallets per trailer row) strictly from zones in chosenPattern
@@ -320,10 +339,14 @@
     const palletCount = opts.palletCount || randInt(minP, maxP);
     const zonePlan = allocatePalletPlan(palletCount, {
       forcePattern: opts.forcePattern,
-      reserveForNextTruck: Boolean(opts.reserveForNextTruck)
+      reserveForNextTruck: Boolean(opts.reserveForNextTruck),
+      maxPallets: opts.maxPallets
     });
     if (!zonePlan.length) return null;
-    const invoiceNo = opts.invoiceNo || nextInvoiceNo();
+    const invoiceNo = opts.invoiceNo
+      ? String(opts.invoiceNo).trim().padStart(6, '0')
+      : allocateVendorInvoiceNo('011', '01');
+    observeVendorInvoiceNo('011', invoiceNo, '01');
     const preferredBay = opts.dockBay || 1;
 
     const specs = [];
@@ -452,7 +475,10 @@
         : []);
     const products = vendorProducts.slice(0, isSideDoor ? 4 : 6);
 
-    const invoiceNo = opts.invoiceNo || nextInvoiceNo();
+    const invoiceNo = opts.invoiceNo
+      ? String(opts.invoiceNo).trim().padStart(6, '0')
+      : allocateVendorInvoiceNo(picked.vendorNo, picked.deptNo);
+    observeVendorInvoiceNo(picked.vendorNo, invoiceNo, picked.deptNo);
     let invoiceItems;
     if (Array.isArray(opts.customInvoiceItems) && opts.customInvoiceItems.length > 0) {
       invoiceItems = opts.customInvoiceItems.map((p) => {
@@ -562,9 +588,9 @@
     const catalog = global.DSDCatalog;
 
     state.shiftLimits = {
-      dryRemaining: Number(cfg.maxDryPallets) || 10,
-      chilledRemaining: Number(cfg.maxChilledPallets) || 8,
-      frozenRemaining: Number(cfg.maxFrozenPallets) || 8
+      dryRemaining: Number(cfg.maxDryPallets) || 8,
+      chilledRemaining: Number(cfg.maxChilledPallets) || 6,
+      frozenRemaining: Number(cfg.maxFrozenPallets) || 6
     };
     state.priorityWarnedDeliveryIds = {};
 
@@ -585,7 +611,7 @@
           etaMinute: etaMinute,
           palletCount: Number(spec.palletCount) || 6,
           dockBay: Number(spec.dockBay) || 1,
-          invoiceNo: spec.invoiceNo || `0100${String(idx + 1).padStart(2, '0')}`,
+          invoiceNo: spec.invoiceNo || undefined,
           forcePattern: Array.isArray(spec.forcePattern) ? spec.forcePattern : ['F', 'C', 'D'],
           reserveForNextTruck: false
         });
@@ -598,7 +624,7 @@
 
       const vendorEntry = (spec.vendorNo && catalog && typeof catalog.getVendor === 'function')
         ? catalog.getVendor(String(spec.vendorNo))
-        : (spec.vendorEntry || null);
+        : (spec.vendorEntry || (spec.vendorNo ? { vendorNo: String(spec.vendorNo), deptNo: spec.deptNo || '15', name: spec.vendorName || ('Vendor ' + spec.vendorNo), type: deliveryType === 'sidedoor' ? 'side_door' : 'truck' } : null));
       const dsdEntry = buildDynamicDsdEntry({
         id: spec.id || `tut_dsd_${idx + 1}`,
         type: deliveryType,
@@ -608,7 +634,7 @@
         etaHour: etaHour,
         etaMinute: etaMinute,
         dockBay: spec.dockBay || null,
-        invoiceNo: spec.invoiceNo || `9001${String(idx + 1).padStart(2, '0')}`,
+        invoiceNo: spec.invoiceNo || undefined,
         customInvoiceItems: Array.isArray(spec.items) ? spec.items : (Array.isArray(spec.customInvoiceItems) ? spec.customInvoiceItems : null)
       });
 
@@ -633,7 +659,10 @@
       }
 
       if (Array.isArray(spec.creditItems)) {
-        dsdEntry.creditInvoiceNo = spec.creditInvoiceNo || String((parseInt(dsdEntry.invoiceNo, 10) || 900101) + 1).padStart(6, '0');
+        dsdEntry.creditInvoiceNo = spec.creditInvoiceNo
+          ? String(spec.creditInvoiceNo).trim().padStart(6, '0')
+          : allocateVendorInvoiceNo(dsdEntry.vendorNo, dsdEntry.deptNo);
+        observeVendorInvoiceNo(dsdEntry.vendorNo, dsdEntry.creditInvoiceNo, dsdEntry.deptNo);
         dsdEntry.creditItems = spec.creditItems.map((it) => Object.assign({
           unitsPerCase: 1,
           price: 4.99,
@@ -641,8 +670,10 @@
           notScannable: false
         }, it));
       } else if (spec.hasCredit && Array.isArray(dsdEntry.invoiceItems) && dsdEntry.invoiceItems.length > 0) {
-        const invNoNum = parseInt(dsdEntry.invoiceNo, 10) || 0;
-        dsdEntry.creditInvoiceNo = spec.creditInvoiceNo || (invNoNum > 0 ? String(invNoNum + 1).padStart(6, '0') : dsdEntry.invoiceNo);
+        dsdEntry.creditInvoiceNo = spec.creditInvoiceNo
+          ? String(spec.creditInvoiceNo).trim().padStart(6, '0')
+          : allocateVendorInvoiceNo(dsdEntry.vendorNo, dsdEntry.deptNo);
+        observeVendorInvoiceNo(dsdEntry.vendorNo, dsdEntry.creditInvoiceNo, dsdEntry.deptNo);
         const src = dsdEntry.invoiceItems[0];
         dsdEntry.creditItems = [{
           code: src.code,
@@ -671,9 +702,9 @@
     const cfg = getCatalogConfig();
     const catalog = global.DSDCatalog;
     state.shiftLimits = {
-      dryRemaining: Number(cfg.maxDryPallets) || 10,
-      chilledRemaining: Number(cfg.maxChilledPallets) || 8,
-      frozenRemaining: Number(cfg.maxFrozenPallets) || 8
+      dryRemaining: Number(cfg.maxDryPallets) || 8,
+      chilledRemaining: Number(cfg.maxChilledPallets) || 6,
+      frozenRemaining: Number(cfg.maxFrozenPallets) || 6
     };
     state.priorityWarnedDeliveryIds = {};
 
@@ -767,8 +798,9 @@
       const totalMin = timeSlots[slotIdx];
       const whIdxNum = whCount + 1;
       const trucksStillAfter = Math.max(0, validWhSlots.length - 1 - idxPos);
+      const dayMaxPerTruck = getWorkdayIndex() === 1 ? 10 : 20;
       const remBudget = state.shiftLimits.dryRemaining + state.shiftLimits.chilledRemaining + state.shiftLimits.frozenRemaining;
-      const maxForTruck = Math.max(6, Math.min(20, remBudget - trucksStillAfter * 6));
+      const maxForTruck = Math.max(6, Math.min(dayMaxPerTruck, remBudget - trucksStillAfter * 6));
       const whDriverName = capName(shuffledDrivers[drvIdx++ % shuffledDrivers.length]);
       const whEntry = buildWarehouseTruckEntry({
         id: `wh_truck_${whIdxNum}_${slotIdx}`,
@@ -778,6 +810,7 @@
         etaHour: Math.floor(totalMin / 60),
         etaMinute: totalMin % 60,
         palletCount: randInt(6, maxForTruck),
+        maxPallets: dayMaxPerTruck,
         reserveForNextTruck: trucksStillAfter > 0
       });
       if (whEntry) {
@@ -907,10 +940,7 @@
       });
       const creditAllowed = entry.givesCredit !== false && !['12', '22'].includes(String(entry.deptNo || ''));
       if (creditAllowed && (!entry.creditItems || entry.creditItems.length === 0) && Math.random() < 0.15) {
-        const invNoNum = parseInt(entry.invoiceNo, 10) || 0;
-        entry.creditInvoiceNo = invNoNum > 0
-          ? String(invNoNum + 1).padStart(6, '0')
-          : String(entry.invoiceNo || '');
+        entry.creditInvoiceNo = allocateVendorInvoiceNo(entry.vendorNo, entry.deptNo);
         const srcItems = Array.isArray(entry.invoiceItems) ? entry.invoiceItems : [];
         const creditCount = Math.min(srcItems.length, randInt(1, 3));
         entry.creditItems = srcItems.slice(0, creditCount).map((it) => ({
@@ -1288,7 +1318,7 @@
     }
     if (typeof state.hooks.showNotification === 'function') {
       state.hooks.showNotification(
-        `[[ico:box]] BAY ${truck.dockBay} UNLOADED! Meet ${truck.driverName} to sign the Bill of Lading [E].`,
+        `[[ico:box]] BAY ${truck.dockBay} UNLOADED! Meet ${truck.driverName} to sign the Bill of Lading.`,
         'low'
       );
     }
@@ -1653,6 +1683,10 @@
   }
 
   function resetForShift(opts) {
+    const o = opts || {};
+    if (o.resetInvoiceSequencesToArchive && global.DSDCatalog && typeof global.DSDCatalog.resetVendorInvoiceSequences === 'function') {
+      global.DSDCatalog.resetVendorInvoiceSequences({ toArchiveBaseline: true });
+    }
     clearAllSpawnedPallets();
     const docks = state.hooks.dockDoors || [];
     docks.forEach((dd) => {
@@ -1685,9 +1719,13 @@
       copy.spawnedPallets = [];
       return copy;
     });
+    const seqs = (global.DSDCatalog && typeof global.DSDCatalog.exportInvoiceSequences === 'function')
+      ? global.DSDCatalog.exportInvoiceSequences()
+      : Object.assign({}, state.fallbackSeqByVendor);
     return {
       palletCounter: Number(state.palletCounter) || 1,
-      invoiceSeed: Number(state.invoiceSeed) || 901100,
+      invoiceSequences: seqs,
+      fallbackSeqByVendor: Object.assign({}, state.fallbackSeqByVendor),
       shiftLimits: Object.assign({}, state.shiftLimits),
       priorityWarnedDeliveryIds: Object.assign({}, state.priorityWarnedDeliveryIds),
       schedule: cleanSchedule
@@ -1730,19 +1768,26 @@
       dd.trailerDoorProgress = 0;
     });
     state.palletCounter = Number.isFinite(Number(data.palletCounter)) ? Number(data.palletCounter) : 1;
-    state.invoiceSeed = Number.isFinite(Number(data.invoiceSeed)) ? Number(data.invoiceSeed) : 901100;
+    state.fallbackSeqByVendor = (data.fallbackSeqByVendor && typeof data.fallbackSeqByVendor === 'object')
+      ? Object.assign({}, data.fallbackSeqByVendor)
+      : {};
+    if (data.invoiceSequences && global.DSDCatalog && typeof global.DSDCatalog.importInvoiceSequences === 'function') {
+      global.DSDCatalog.importInvoiceSequences(data.invoiceSequences, { merge: true });
+    }
     const cfg = getCatalogConfig();
     const lim = data.shiftLimits || {};
     state.shiftLimits = {
-      dryRemaining: Number.isFinite(Number(lim.dryRemaining)) ? Number(lim.dryRemaining) : Number(cfg.maxDryPallets || 10),
-      chilledRemaining: Number.isFinite(Number(lim.chilledRemaining)) ? Number(lim.chilledRemaining) : Number(cfg.maxChilledPallets || 8),
-      frozenRemaining: Number.isFinite(Number(lim.frozenRemaining)) ? Number(lim.frozenRemaining) : Number(cfg.maxFrozenPallets || 8)
+      dryRemaining: Number.isFinite(Number(lim.dryRemaining)) ? Number(lim.dryRemaining) : Number(cfg.maxDryPallets || 8),
+      chilledRemaining: Number.isFinite(Number(lim.chilledRemaining)) ? Number(lim.chilledRemaining) : Number(cfg.maxChilledPallets || 6),
+      frozenRemaining: Number.isFinite(Number(lim.frozenRemaining)) ? Number(lim.frozenRemaining) : Number(cfg.maxFrozenPallets || 6)
     };
     state.priorityWarnedDeliveryIds = Object.assign({}, data.priorityWarnedDeliveryIds || {});
     state.schedule = Array.isArray(data.schedule)
       ? data.schedule.map((e) => {
         const cloned = cloneTruckData(e);
         cloned.spawnedPallets = [];
+        observeVendorInvoiceNo(cloned.vendorNo, cloned.invoiceNo, cloned.deptNo);
+        if (cloned.creditInvoiceNo) observeVendorInvoiceNo(cloned.vendorNo, cloned.creditInvoiceNo, cloned.deptNo);
         return cloned;
       })
       : [];

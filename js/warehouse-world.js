@@ -2031,7 +2031,7 @@
         if (sideRollupDoor.isOpen && waitingExit.length > 0) {
           showNotification(`[[ico:lightning]] Side Door opening — letting ${waitingExit.length === 1 ? waitingExit[0].delivery.driverName : waitingExit.length + ' driver(s)'} out.`, 'status');
         } else if (sideRollupDoor.isOpen && waiting.length > 0) {
-          showNotification(`[[ico:lightning]] Side Door open — ${waiting.length} waiting outside. Speak [E] to pick who may enter.`, 'low');
+          showNotification(`[[ico:lightning]] Side Door open — ${waiting.length} waiting outside. Speak with a driver to pick who may enter.`, 'low');
         }
       }
     };
@@ -3335,7 +3335,7 @@
     // Placard above Timeclock + Directional Sign pointing North toward Receiving Dock
     const tcHeaderSign = new THREE.Mesh(
       new THREE.PlaneGeometry(0.86, 0.24),
-      new THREE.MeshBasicMaterial({ map: createHallwayDoorSignTexture('TIMECLOCK STATION', 'PUNCH OUT [E] AFTER 12:00 PM', '#0f172a', '#f59e0b') })
+      new THREE.MeshBasicMaterial({ map: createHallwayDoorSignTexture('TIMECLOCK STATION', 'PUNCH OUT AFTER 12:00 PM', '#0f172a', '#f59e0b') })
     );
     tcHeaderSign.position.set(hallMaxX - 0.02, 2.02, tcCenterZ);
     tcHeaderSign.rotation.y = -Math.PI / 2;

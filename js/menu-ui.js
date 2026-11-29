@@ -13,6 +13,13 @@
   };
 
   const dom = {};
+  const boundPauseEls = new WeakSet();
+
+  function bindPauseElOnce(el, eventName, handler) {
+    if (!el || boundPauseEls.has(el)) return;
+    boundPauseEls.add(el);
+    el.addEventListener(eventName, handler);
+  }
 
   const MENU_TYPE_TEXT = 'RECEIVING SIMULATOR';
   let typeTimerId = null;
@@ -54,6 +61,8 @@
     dom.btnPauseFpsHud = document.getElementById('btn-pause-fps-hud');
     dom.btnPauseUiScale = document.getElementById('btn-pause-ui-scale');
     dom.pauseUiScaleInfo = document.getElementById('pause-ui-scale-info');
+    dom.btnPauseTouch = document.getElementById('btn-pause-touch');
+    dom.pauseTouchInfo = document.getElementById('pause-touch-info');
 
     dom.saveLoadModal = document.getElementById('save-load-modal');
     dom.slmTitle = document.getElementById('slm-title');
@@ -121,25 +130,26 @@
   }
 
   function syncAudioControls() {
-    if (!global.SoundSystem || typeof global.SoundSystem.getSettings !== 'function') return;
-    const s = global.SoundSystem.getSettings();
-    if (dom.btnPauseMute) {
-      dom.btnPauseMute.innerHTML = fmtIconHtml(s.muted ? '[[ico:volumeOff]] MUTED' : '[[ico:volumeOn]] SOUND: ON');
-      dom.btnPauseMute.classList.toggle('muted', Boolean(s.muted));
-    }
-    if (dom.pauseVolSlider) {
-      const pct = Math.round((Number(s.masterVolume) || 0) * 100);
-      dom.pauseVolSlider.value = String(pct);
-      if (dom.pauseVolVal) dom.pauseVolVal.textContent = pct + '%';
-    }
-    if (dom.btnPauseMusicMute) {
-      dom.btnPauseMusicMute.innerHTML = fmtIconHtml(s.musicMuted ? '[[ico:volumeOff]] MUSIC: OFF' : '[[ico:volumeOn]] MUSIC: ON');
-      dom.btnPauseMusicMute.classList.toggle('muted', Boolean(s.musicMuted));
-    }
-    if (dom.pauseMusicSlider) {
-      const mpct = Math.round((Number(s.musicVolume !== undefined ? s.musicVolume : 0.55) || 0) * 100);
-      dom.pauseMusicSlider.value = String(mpct);
-      if (dom.pauseMusicVal) dom.pauseMusicVal.textContent = mpct + '%';
+    if (global.SoundSystem && typeof global.SoundSystem.getSettings === 'function') {
+      const s = global.SoundSystem.getSettings();
+      if (dom.btnPauseMute) {
+        dom.btnPauseMute.innerHTML = fmtIconHtml(s.muted ? '[[ico:volumeOff]] MUTED' : '[[ico:volumeOn]] SOUND: ON');
+        dom.btnPauseMute.classList.toggle('muted', Boolean(s.muted));
+      }
+      if (dom.pauseVolSlider) {
+        const pct = Math.round((Number(s.masterVolume) || 0) * 100);
+        dom.pauseVolSlider.value = String(pct);
+        if (dom.pauseVolVal) dom.pauseVolVal.textContent = pct + '%';
+      }
+      if (dom.btnPauseMusicMute) {
+        dom.btnPauseMusicMute.innerHTML = fmtIconHtml(s.musicMuted ? '[[ico:volumeOff]] MUSIC: OFF' : '[[ico:volumeOn]] MUSIC: ON');
+        dom.btnPauseMusicMute.classList.toggle('muted', Boolean(s.musicMuted));
+      }
+      if (dom.pauseMusicSlider) {
+        const mpct = Math.round((Number(s.musicVolume !== undefined ? s.musicVolume : 0.55) || 0) * 100);
+        dom.pauseMusicSlider.value = String(mpct);
+        if (dom.pauseMusicVal) dom.pauseMusicVal.textContent = mpct + '%';
+      }
     }
     if (global.DSDGraphics && typeof global.DSDGraphics.getSettings === 'function') {
       const gs = global.DSDGraphics.getSettings();
@@ -167,6 +177,24 @@
           ? (us.isTabletAuto ? 'TABLET AUTO' : 'DESKTOP')
           : 'MANUAL';
         dom.pauseUiScaleInfo.textContent = `${pct}% · ${tag}`;
+      }
+    }
+    if (dom.btnPauseTouch || dom.pauseTouchInfo) {
+      const rt = global.DSDRuntime;
+      const ts = (rt && typeof rt.getTouchControlsSettings === 'function')
+        ? rt.getTouchControlsSettings()
+        : { mode: 'auto', enabled: false, override: null, detected: false };
+      const mode = ts.mode || (ts.override === null ? 'auto' : (ts.override ? 'on' : 'off'));
+      if (dom.btnPauseTouch) {
+        const label = mode === 'auto' ? 'AUTO' : (ts.enabled ? 'ON' : 'OFF');
+        dom.btnPauseTouch.innerHTML = fmtIconHtml('[[ico:scannerArrows]] TOUCH: ' + label);
+        dom.btnPauseTouch.classList.toggle('auto', mode === 'auto');
+        dom.btnPauseTouch.classList.toggle('muted', mode === 'off');
+      }
+      if (dom.pauseTouchInfo) {
+        const srcTag = mode === 'auto' ? 'AUTO' : 'MANUAL';
+        const devTag = ts.enabled ? 'TOUCH UI' : 'DESKTOP';
+        dom.pauseTouchInfo.textContent = `${srcTag} · ${devTag}`;
       }
     }
   }
@@ -412,7 +440,7 @@
     if (global.DSDGame && typeof global.DSDGame.getVersion === 'function') {
       return global.DSDGame.getVersion();
     }
-    return global.DSD_GAME_VERSION || 'v0.1.05-0005';
+    return global.DSD_GAME_VERSION || 'v0.1.06-0001';
   }
 
   function openInfoModal(kind) {
@@ -618,77 +646,10 @@
       });
     }
 
-    if (dom.btnPauseMute) {
-      dom.btnPauseMute.addEventListener('click', () => {
-        if (global.SoundSystem && typeof global.SoundSystem.toggleMute === 'function') {
-          global.SoundSystem.toggleMute();
-          syncAudioControls();
-          playClick();
-        }
-      });
-    }
-
-    if (dom.pauseVolSlider) {
-      dom.pauseVolSlider.addEventListener('input', () => {
-        if (global.SoundSystem && typeof global.SoundSystem.setSettings === 'function') {
-          const v = Math.max(0, Math.min(1, Number(dom.pauseVolSlider.value) / 100));
-          global.SoundSystem.setSettings({ masterVolume: v, muted: v === 0 ? true : false });
-          syncAudioControls();
-        }
-      });
-    }
-
-    if (dom.btnPauseMusicMute) {
-      dom.btnPauseMusicMute.addEventListener('click', () => {
-        if (global.SoundSystem && typeof global.SoundSystem.toggleMusicMute === 'function') {
-          global.SoundSystem.toggleMusicMute();
-          syncAudioControls();
-          playClick();
-        }
-      });
-    }
-
-    if (dom.pauseMusicSlider) {
-      dom.pauseMusicSlider.addEventListener('input', () => {
-        if (global.SoundSystem && typeof global.SoundSystem.setSettings === 'function') {
-          const v = Math.max(0, Math.min(1, Number(dom.pauseMusicSlider.value) / 100));
-          global.SoundSystem.setSettings({ musicVolume: v, musicMuted: v === 0 ? true : false });
-          syncAudioControls();
-        }
-      });
-    }
-
-    if (dom.btnPauseGfx) {
-      dom.btnPauseGfx.addEventListener('click', () => {
-        if (global.DSDGraphics && typeof global.DSDGraphics.cycleQuality === 'function') {
-          global.DSDGraphics.cycleQuality();
-          syncAudioControls();
-          playClick();
-        }
-      });
-    }
-
-    if (dom.btnPauseFpsHud) {
-      dom.btnPauseFpsHud.addEventListener('click', () => {
-        if (global.DSDGraphics && typeof global.DSDGraphics.toggleFpsHud === 'function') {
-          global.DSDGraphics.toggleFpsHud();
-          syncAudioControls();
-          playClick();
-        }
-      });
-    }
-
-    if (dom.btnPauseUiScale) {
-      dom.btnPauseUiScale.addEventListener('click', () => {
-        if (global.DSDUIScale && typeof global.DSDUIScale.cycleMode === 'function') {
-          global.DSDUIScale.cycleMode();
-          syncAudioControls();
-          playClick();
-        }
-      });
-    }
-
     global.addEventListener('dsd-ui-scale-change', () => {
+      syncAudioControls();
+    });
+    global.addEventListener('dsd-touch-controls-change', () => {
       syncAudioControls();
     });
 
@@ -805,6 +766,73 @@
     }
   }
 
+  function bindPauseSettingsControls() {
+    bindPauseElOnce(dom.btnPauseMute, 'click', () => {
+      if (global.SoundSystem && typeof global.SoundSystem.toggleMute === 'function') {
+        global.SoundSystem.toggleMute();
+        syncAudioControls();
+        playClick();
+      }
+    });
+
+    bindPauseElOnce(dom.pauseVolSlider, 'input', () => {
+      if (global.SoundSystem && typeof global.SoundSystem.setSettings === 'function') {
+        const v = Math.max(0, Math.min(1, Number(dom.pauseVolSlider.value) / 100));
+        global.SoundSystem.setSettings({ masterVolume: v, muted: v === 0 });
+        syncAudioControls();
+      }
+    });
+
+    bindPauseElOnce(dom.btnPauseMusicMute, 'click', () => {
+      if (global.SoundSystem && typeof global.SoundSystem.toggleMusicMute === 'function') {
+        global.SoundSystem.toggleMusicMute();
+        syncAudioControls();
+        playClick();
+      }
+    });
+
+    bindPauseElOnce(dom.pauseMusicSlider, 'input', () => {
+      if (global.SoundSystem && typeof global.SoundSystem.setSettings === 'function') {
+        const v = Math.max(0, Math.min(1, Number(dom.pauseMusicSlider.value) / 100));
+        global.SoundSystem.setSettings({ musicVolume: v, musicMuted: v === 0 });
+        syncAudioControls();
+      }
+    });
+
+    bindPauseElOnce(dom.btnPauseGfx, 'click', () => {
+      if (global.DSDGraphics && typeof global.DSDGraphics.cycleQuality === 'function') {
+        global.DSDGraphics.cycleQuality();
+        syncAudioControls();
+        playClick();
+      }
+    });
+
+    bindPauseElOnce(dom.btnPauseFpsHud, 'click', () => {
+      if (global.DSDGraphics && typeof global.DSDGraphics.toggleFpsHud === 'function') {
+        global.DSDGraphics.toggleFpsHud();
+        syncAudioControls();
+        playClick();
+      }
+    });
+
+    bindPauseElOnce(dom.btnPauseUiScale, 'click', () => {
+      if (global.DSDUIScale && typeof global.DSDUIScale.cycleMode === 'function') {
+        global.DSDUIScale.cycleMode();
+        syncAudioControls();
+        playClick();
+      }
+    });
+
+    bindPauseElOnce(dom.btnPauseTouch, 'click', () => {
+      if (dom.btnPauseTouch && typeof dom.btnPauseTouch.blur === 'function') dom.btnPauseTouch.blur();
+      if (global.DSDRuntime && typeof global.DSDRuntime.toggleTouchControls === 'function') {
+        global.DSDRuntime.toggleTouchControls();
+        syncAudioControls();
+        playClick();
+      }
+    });
+  }
+
   function init() {
     cacheDom();
     if (dom.menuVersionFooter) {
@@ -814,6 +842,7 @@
       state.initialized = true;
       bindEvents();
     }
+    bindPauseSettingsControls();
     syncOverlaysFromGame();
   }
 

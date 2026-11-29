@@ -918,29 +918,98 @@
     const btnTouchCaseScan = document.getElementById('btn-touch-case-scan');
     const btnTouchScan = document.getElementById('btn-touch-scan');
 
-    let isTouchDevice = ('ontouchstart' in window) ||
+    const detectedTouchDevice = ('ontouchstart' in window) ||
       (navigator.maxTouchPoints > 0) ||
       (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
       (typeof lib !== 'undefined' && lib.shouldUseTouchControls && lib.shouldUseTouchControls());
+    let touchControlsOverride = null; // null = auto, true = forced on, false = forced off
+    let seenTouchInput = Boolean(detectedTouchDevice);
+    let isTouchDevice = Boolean(detectedTouchDevice);
     let usingTouchAim = isTouchDevice;
     let lastTouchInteractionMs = 0;
+    let joystickTouchId = null;
+    let lookTouchId = null;
+    const joystickOrigin = { x: 0, y: 0 };
+    const joystickDelta = { x: 0, y: 0 };
+    const joystickMaxRadius = 45;
 
-    function activateTouchControls() {
-      isTouchDevice = true;
-      usingTouchAim = true;
+    function dispatchTouchControlsChange() {
+      if (typeof window.dispatchEvent === 'function' && typeof window.CustomEvent === 'function') {
+        try {
+          window.dispatchEvent(new window.CustomEvent('dsd-touch-controls-change', {
+            detail: {
+              enabled: Boolean(isTouchDevice),
+              override: touchControlsOverride,
+              detected: Boolean(detectedTouchDevice)
+            }
+          }));
+        } catch (_) { }
+      }
+    }
+
+    function applyTouchControlsState(enabled, opts) {
+      const o = opts || {};
+      const next = Boolean(enabled);
+      const isAuto = touchControlsOverride === null;
+      isTouchDevice = next;
+      if (next) {
+        usingTouchAim = o.keepMouseAim ? false : true;
+        if (container && container.classList) {
+          container.classList.add('touch-controls-on');
+          container.classList.remove('touch-controls-off');
+        }
+        if (joystickZone) joystickZone.style.display = 'block';
+        if (touchWalkZone) touchWalkZone.style.display = 'block';
+        if (touchLookZone) touchLookZone.style.display = 'block';
+        if (mobileControls) mobileControls.style.display = 'block';
+        if (lockHint) lockHint.style.display = 'none';
+        if (document.pointerLockElement && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (_) { }
+        }
+      } else {
+        usingTouchAim = false;
+        joystickTouchId = null;
+        lookTouchId = null;
+        joystickDelta.x = 0;
+        joystickDelta.y = 0;
+        if (joystickKnob) joystickKnob.style.transform = 'translate3d(0, 0, 0)';
+        if (joystickZone) {
+          joystickZone.style.left = '24px';
+          joystickZone.style.bottom = '24px';
+          joystickZone.style.top = 'auto';
+        }
+        if (container && container.classList) {
+          container.classList.remove('touch-controls-on');
+          container.classList.toggle('touch-controls-off', !isAuto);
+        }
+        if (joystickZone) joystickZone.style.display = 'none';
+        if (touchWalkZone) touchWalkZone.style.display = 'none';
+        if (touchLookZone) touchLookZone.style.display = 'none';
+        if (lockHint) lockHint.style.display = '';
+      }
+      if (typeof updateLockHintDisplay === 'function') {
+        try { updateLockHintDisplay(); } catch (_) { }
+      }
+      dispatchTouchControlsChange();
+      return isTouchDevice;
+    }
+
+    function activateTouchControls(opts) {
       lastTouchInteractionMs = Date.now();
-      if (joystickZone) joystickZone.style.display = 'block';
-      if (touchWalkZone) touchWalkZone.style.display = 'block';
-      if (touchLookZone) touchLookZone.style.display = 'block';
-      if (mobileControls) mobileControls.style.display = 'block';
-      if (lockHint) lockHint.style.display = 'none';
+      return applyTouchControlsState(true, opts);
     }
 
     if (isTouchDevice) {
+      if (container && container.classList) container.classList.add('has-touch-input');
       activateTouchControls();
     }
 
-    window.addEventListener('touchstart', () => {
+    window.addEventListener('touchstart', (e) => {
+      if (touchControlsOverride === false) return;
+      const tgt = e && e.target;
+      if (tgt && typeof tgt.closest === 'function' && tgt.closest('#pause-menu-overlay')) return;
+      seenTouchInput = true;
+      if (container && container.classList) container.classList.add('has-touch-input');
       lastTouchInteractionMs = Date.now();
       if (!isTouchDevice) {
         activateTouchControls();
@@ -1475,7 +1544,7 @@
               showNotification(`[[ico:claim]] Wrong container! "${dropRes.productName}" goes in ${dropRes.correctLabel}.${ptsTxt}`, 'critical');
             } else {
               SoundSystem.playSuccessChime();
-              showNotification(`✓ Disposed "${dropRes.productName}" into ${dropRes.placedLabel}! Enter counted total on Terminal [4].`, 'low');
+              showNotification(`✓ Disposed "${dropRes.productName}" into ${dropRes.placedLabel}! Enter counted total on Terminal Tasks & Recalls.`, 'low');
               if (uiState.terminalModalOpen && window.DSDReceipts && typeof window.DSDReceipts.renderTerminalUI === 'function') {
                 window.DSDReceipts.renderTerminalUI();
               }
@@ -1546,7 +1615,7 @@
       if (bestRItemDist <= bestRToteDist && bestRItemDist <= bestItemDist && bestRItemDist <= bestToteDist && rItemHits.length > 0) {
         if (player.hasElectricJack) {
           SoundSystem.playErrorBuzzer();
-          showAlert('[[ico:claim]] Park the Electric Pallet Jack [Space] before handling recalled items!');
+          showAlert('[[ico:claim]] Park the Electric Pallet Jack before handling recalled items!');
           return true;
         }
         const recItem = rItemHits[0].object && rItemHits[0].object.userData ? rItemHits[0].object.userData.recallItemRef : null;
@@ -1562,7 +1631,7 @@
       if (bestRToteDist <= bestItemDist && bestRToteDist <= bestToteDist && rToteHits.length > 0) {
         if (player.hasElectricJack) {
           SoundSystem.playErrorBuzzer();
-          showAlert('[[ico:claim]] Park the Electric Pallet Jack [Space] before taking the Recall Tote!');
+          showAlert('[[ico:claim]] Park the Electric Pallet Jack before taking the Recall Tote!');
           return true;
         }
         const pickedTote = window.ClaimsTotes.pickupRecallTote();
@@ -1581,7 +1650,7 @@
         if (itemRec) {
           if (player.hasElectricJack) {
             SoundSystem.playErrorBuzzer();
-            showAlert('[[ico:claim]] Park the Electric Pallet Jack [Space] before picking up claims items!');
+            showAlert('[[ico:claim]] Park the Electric Pallet Jack before picking up claims items!');
             return true;
           }
           if (!itemRec.scannerConfirmed) {
@@ -1727,7 +1796,7 @@
 
       if (player.hasElectricJack) {
         SoundSystem.playErrorBuzzer();
-        showAlert('[[ico:claim]] Park the Electric Pallet Jack [Space] before picking up cases!');
+        showAlert('[[ico:claim]] Park the Electric Pallet Jack before picking up cases!');
         return true;
       }
 
@@ -1752,7 +1821,6 @@
     function handleDirectBoxClick(clientX, clientY) {
       if (isCarryingBackstockCase() || isHoldingClaimsItem() || isHoldingRecallTote() || isArrangingRecallItem()) return false;
       if (isBlockingModalOpen()) return false;
-      if (isPointerLocked && !uiState.scannerModalOpen && !uiState.invoiceModalOpen && !uiState.overageDeliveryId) return false;
 
       if (!isPointerLocked) updatePointerNDC(clientX, clientY);
       interactRaycaster.setFromCamera(isPointerLocked ? { x: 0, y: 0 } : pointerNDC, camera);
@@ -1773,20 +1841,23 @@
           const labelHits = interactRaycaster.intersectObjects(labelMeshes, false);
           if (labelHits.length > 0 && labelHits[0].object && labelHits[0].object.userData && labelHits[0].object.userData.backstockCaseRef) {
             const caseRec = labelHits[0].object.userData.backstockCaseRef;
-            const res = window.DSDReceipts.scanBackstockCaseForLabel(caseRec);
-            if (res && res.ok && res.loaded) {
-              if (SoundSystem && typeof SoundSystem.playScanBeep === 'function') {
-                SoundSystem.playScanBeep();
+            const isSupplyCaseRec = typeof window.BackstockRacks.isSupplyCase === 'function' && window.BackstockRacks.isSupplyCase(caseRec);
+            if (!caseRec.labeled && !isSupplyCaseRec) {
+              const res = window.DSDReceipts.scanBackstockCaseForLabel(caseRec);
+              if (res && res.ok && res.loaded) {
+                if (SoundSystem && typeof SoundSystem.playScanBeep === 'function') {
+                  SoundSystem.playScanBeep();
+                }
+                scannerDevice.classList.add('scanning');
+                scannerLcd.classList.add('scan-flash');
+                if (scanPulseTimeout) clearTimeout(scanPulseTimeout);
+                scanPulseTimeout = setTimeout(() => {
+                  scannerDevice.classList.remove('scanning');
+                  scannerLcd.classList.remove('scan-flash');
+                }, 240);
               }
-              scannerDevice.classList.add('scanning');
-              scannerLcd.classList.add('scan-flash');
-              if (scanPulseTimeout) clearTimeout(scanPulseTimeout);
-              scanPulseTimeout = setTimeout(() => {
-                scannerDevice.classList.remove('scanning');
-                scannerLcd.classList.remove('scan-flash');
-              }, 240);
+              return true;
             }
-            return true;
           }
         }
       }
@@ -1928,7 +1999,8 @@
       if (!d) return false;
 
       if (!uiState.scannerModalOpen) {
-        openScanner();
+        openScanner({ screen: 'create' });
+        return true;
       }
       if (window.DSDReceipts) {
         const res = window.DSDReceipts.scanSpecificBox(box);
@@ -2117,7 +2189,7 @@
         player.hasElectricJack ||
         player.hitchedPallet ||
         uiState.bolModalOpen ||
-        uiState.invoiceModalOpen ||
+        (uiState.invoiceModalOpen && !uiState.scannerModalOpen) ||
         uiState.overageDeliveryId ||
         isBlockingModalOpen()
       ) {
@@ -2611,11 +2683,6 @@
     });
 
     // --- MOBILE TOUCH CONTROLS (JOYSTICK & TOUCH LOOK) ---
-    let joystickTouchId = null;
-    const joystickOrigin = { x: 0, y: 0 };
-    const joystickDelta = { x: 0, y: 0 };
-    const joystickMaxRadius = 45;
-
     function startJoystickTouch(e) {
       if (joystickTouchId !== null) return;
       const touch = e.changedTouches[0];
@@ -2688,7 +2755,6 @@
     }
 
     // Camera Look Touch Handling & Tap-to-Scan on Mobile/Tablet
-    let lookTouchId = null;
     let lastLookPos = { x: 0, y: 0 };
     let lookTouchStart = { x: 0, y: 0 };
     let lookTouchMaxMove = 0;
@@ -2721,7 +2787,7 @@
         typeof window.ClaimsTotes.getOpenTotes === 'function' &&
         window.ClaimsTotes.getOpenTotes().length > 0
       );
-      if (touch.clientX > window.innerWidth * 0.4 || uiState.scannerModalOpen || uiState.overageDeliveryId || nearTippedTotes) {
+      if (touch.clientX > window.innerWidth * 0.4 || uiState.scannerModalOpen || uiState.invoiceModalOpen || uiState.overageDeliveryId || nearTippedTotes) {
         startLookTouch(e);
       }
     }, { passive: false });
@@ -2735,8 +2801,7 @@
             const tappedDirect =
               handleDirectBoxClick(t.clientX, t.clientY) ||
               handleClaimsToteInteract(true, t.clientX, t.clientY) ||
-              handleBackstockInteract(true, t.clientX, t.clientY);
-            handleBackstockInteract(true, t.clientX, t.clientY) ||
+              handleBackstockInteract(true, t.clientX, t.clientY) ||
               handleDirectInteractibleClick(t.clientX, t.clientY);
             if (tappedDirect) {
               lastTouchTapMs = Date.now();
@@ -2791,30 +2856,18 @@
     }, { passive: true });
 
     // Context-sensitive raised pill action buttons (bottom-to-top: Scanner [F], Use [E], Jack [Space])
-    if (btnTouchAction) {
-      btnTouchAction.addEventListener('click', (e) => {
+    function bindTouchActionBtn(btn, handler) {
+      if (!btn) return;
+      btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        handlePalletAction();
+        if (typeof btn.blur === 'function') btn.blur();
+        handler();
       });
     }
-    if (btnTouchDoor) {
-      btnTouchDoor.addEventListener('click', (e) => {
-        e.stopPropagation();
-        handleInteractE();
-      });
-    }
-    if (btnTouchCaseScan) {
-      btnTouchCaseScan.addEventListener('click', (e) => {
-        e.stopPropagation();
-        handleScannerKeyAction('scan');
-      });
-    }
-    if (btnTouchScan) {
-      btnTouchScan.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleScanner();
-      });
-    }
+    bindTouchActionBtn(btnTouchAction, () => handlePalletAction());
+    bindTouchActionBtn(btnTouchDoor, () => handleInteractE());
+    bindTouchActionBtn(btnTouchCaseScan, () => handleScannerKeyAction('scan'));
+    bindTouchActionBtn(btnTouchScan, () => toggleScanner());
 
     let alertTimeout = null;
     function isShiftSummaryActive() {
@@ -3149,6 +3202,8 @@
     const _infotipResolveCtx = {
       isBlockingModalOpen: false,
       isTouch: false,
+      scannerOpen: false,
+      invoiceOpen: false,
       deliverySystem: null,
       overageDeliveryId: null,
       hoveredPhysicalBox: null,
@@ -3839,6 +3894,8 @@
         const stateChanged = (
           _infotipLastState.blocking !== blocking ||
           _infotipLastState.isTouch !== isTouchDevice ||
+          _infotipLastState.scannerOpen !== Boolean(uiState.scannerModalOpen) ||
+          _infotipLastState.invoiceOpen !== Boolean(uiState.invoiceModalOpen) ||
           _infotipLastState.isAimCenter !== isAimCenterNow ||
           _infotipLastState.overageDeliveryId !== uiState.overageDeliveryId ||
           _infotipLastState.hoveredPhysicalBox !== uiState.hoveredPhysicalBox ||
@@ -3882,6 +3939,8 @@
           _lastInfotipEvalMs = infotipNowMs;
           _infotipLastState.blocking = blocking;
           _infotipLastState.isTouch = isTouchDevice;
+          _infotipLastState.scannerOpen = Boolean(uiState.scannerModalOpen);
+          _infotipLastState.invoiceOpen = Boolean(uiState.invoiceModalOpen);
           _infotipLastState.isAimCenter = isAimCenterNow;
           _infotipLastState.overageDeliveryId = uiState.overageDeliveryId;
           _infotipLastState.hoveredPhysicalBox = uiState.hoveredPhysicalBox;
@@ -3914,6 +3973,8 @@
           if (!blocking && hasActiveTarget) {
             _infotipResolveCtx.isBlockingModalOpen = false;
             _infotipResolveCtx.isTouch = isTouchDevice;
+            _infotipResolveCtx.scannerOpen = Boolean(uiState.scannerModalOpen);
+            _infotipResolveCtx.invoiceOpen = Boolean(uiState.invoiceModalOpen);
             _infotipResolveCtx.deliverySystem = DeliverySystem;
             _infotipResolveCtx.overageDeliveryId = uiState.overageDeliveryId;
             _infotipResolveCtx.hoveredPhysicalBox = uiState.hoveredPhysicalBox;
@@ -4047,35 +4108,25 @@
 
               if (uiState.hoveredPhysicalBox) {
                 const hb = uiState.hoveredPhysicalBox;
-                if (!hb.notScannable && !hb.overageFlagged) {
-                  if (uiState.scannerModalOpen) {
-                    if (['scanning', 'list', 'totals'].includes(scr)) caseScanLabel = 'Scan Box';
-                  } else {
-                    const sess = (hb.deliveryId && DeliverySystem.getSessionForDelivery)
-                      ? DeliverySystem.getSessionForDelivery(hb.deliveryId)
-                      : null;
-                    const targetDeliv = (sess && sess.delivery) || DeliverySystem.activeDelivery;
-                    if (targetDeliv && targetDeliv.receiptCreated && !targetDeliv.completed) {
-                      caseScanLabel = 'Scan Box';
-                    }
-                  }
+                if (!hb.notScannable && !hb.overageFlagged && uiState.scannerModalOpen) {
+                  if (['home', 'create', 'scanning', 'list', 'totals'].includes(scr)) caseScanLabel = 'Scan Case';
                 }
-              } else if (uiState.hoveredLabelCase) {
+              } else if (!uiState.invoiceModalOpen && uiState.hoveredLabelCase) {
                 const lc = uiState.hoveredLabelCase;
                 const isSup = Boolean(String(lc.deptNo || '') === '60' || String(lc.vendorNo || '') === '601' || lc.targetRackId === 'claims_steel');
                 if (!lc.labeled && !lc.notScannable && !isSup) caseScanLabel = 'Scan Case';
-              } else if (uiState.hoveredInventoryCase) {
+              } else if (!uiState.invoiceModalOpen && uiState.hoveredInventoryCase) {
                 const ic = uiState.hoveredInventoryCase;
                 const isPlaced = Boolean(ic.placedOnRack && ic.rackSlot);
                 const isEligible = isPlaced && racks && typeof racks.isInventoryEligibleRack === 'function' && racks.isInventoryEligibleRack(ic.rackSlot.rackId);
                 if (isEligible && !(ic.notScannable && !ic.labeled) && !invDone) caseScanLabel = 'Scan Case';
-              } else if (uiState.hoveredSupplyCase) {
+              } else if (!uiState.invoiceModalOpen && uiState.hoveredSupplyCase) {
                 const scBox = uiState.hoveredSupplyCase;
                 const isSup = Boolean(racks && typeof racks.isSupplyCase === 'function' && racks.isSupplyCase(scBox));
                 if (isSup && !supplyDone) caseScanLabel = 'Scan SKU';
-              } else if (uiState.hoveredClaimsItem) {
+              } else if (!uiState.invoiceModalOpen && uiState.hoveredClaimsItem) {
                 if (!uiState.hoveredClaimsItem.claimed && !uiState.hoveredClaimsItem.scannerConfirmed) caseScanLabel = 'Scan Claim';
-              } else if (!uiState.scannerModalOpen && uiState.hoveredBackstockCase) {
+              } else if (!uiState.invoiceModalOpen && !uiState.scannerModalOpen && uiState.hoveredBackstockCase) {
                 const bc = uiState.hoveredBackstockCase;
                 const isSup = Boolean(racks && typeof racks.isSupplyCase === 'function' && racks.isSupplyCase(bc));
                 if (isSup) {
@@ -4092,14 +4143,14 @@
                   const phys = (ad && Array.isArray(ad.physicalBoxes)) ? ad.physicalBoxes : [];
                   const cred = (ad && Array.isArray(ad.creditBoxes)) ? ad.creditBoxes : [];
                   const hasNonPlu = phys.concat(cred).some((b) => b && !b.scanned && !b.overageFlagged && !b.notScannable);
-                  if (hasNonPlu) caseScanLabel = 'Scan Box';
-                } else if (scr === 'label-cases') {
+                  if (hasNonPlu) caseScanLabel = 'Scan Case';
+                } else if (!uiState.invoiceModalOpen && scr === 'label-cases') {
                   caseScanLabel = 'Scan Case';
-                } else if (scr === 'inventory' && !invDone) {
+                } else if (!uiState.invoiceModalOpen && scr === 'inventory' && !invDone) {
                   caseScanLabel = 'Scan Case';
-                } else if ((scr === 'supply' || scr === 'supply-cart') && !supplyDone) {
+                } else if (!uiState.invoiceModalOpen && (scr === 'supply' || scr === 'supply-cart') && !supplyDone) {
                   caseScanLabel = 'Scan SKU';
-                } else if (scr === 'damage') {
+                } else if (!uiState.invoiceModalOpen && scr === 'damage') {
                   caseScanLabel = 'Scan Claim';
                 }
               }
@@ -4507,13 +4558,13 @@
     function handleInteractE() {
       if (isCarryingBackstockCase()) {
         if (!handleBackstockInteract(false)) {
-          showNotification('[[ico:box]] Aim at a steel shelf (or floor pallet) and press [E] / Click to place case.');
+          showNotification('[[ico:box]] Aim at a steel bin (or floor pallet) and interact to place case.');
         }
         return;
       }
       if (isArrangingRecallItem()) {
         if (!handleClaimsToteInteract(false)) {
-          showNotification('[[ico:box]] Aim at Recall Cart top shelf and press [E] / Click to place item down.');
+          showNotification('[[ico:box]] Aim at Recall Cart top shelf and interact to place item down.');
         }
         return;
       }
@@ -4525,7 +4576,7 @@
       }
       if (isHoldingClaimsItem()) {
         if (!handleClaimsToteInteract(false)) {
-          showNotification('[[ico:tray]] Aim at Trash, Organics, Hazwaste, Donations, or Red Credit Tote and press [E] / Click.');
+          showNotification('[[ico:tray]] Aim at Trash, Organics, Hazwaste, Donations, or Red Credit Tote and interact to dispose.');
         }
         return;
       }
@@ -4571,7 +4622,7 @@
         return;
       }
       if (uiState.scannerModalOpen) {
-        showAlert('[[ico:claim]] Hands occupied! Close the Hand Scanner [F] before taking the Electric Jack.');
+        showAlert('[[ico:claim]] Hands occupied! Close the Hand Scanner before taking the Electric Jack.');
         SoundSystem.playErrorBuzzer();
         return;
       }
@@ -4927,7 +4978,7 @@
         return;
       }
       if (player.hitchedPallet) {
-        showAlert('[[ico:claim]] Already hauling a pallet. Press [Space] to lower & drop it first.');
+        showAlert('[[ico:claim]] Already hauling a pallet. Lower & drop it first.');
         return;
       }
       if (!(pallet.data && pallet.data.isOverstockPallet) && pallet.position.z < doorZ) {
@@ -5215,7 +5266,7 @@
       if (openOpts && typeof openOpts === 'object' && openOpts.screen) {
         return openOpts.screen;
       }
-      if (openOpts === 'invoice' || uiState.invoiceModalOpen) {
+      if (openOpts === 'invoice' || uiState.invoiceModalOpen || uiState.hoveredPhysicalBox) {
         return 'create';
       }
       if (openOpts === 'nightdrop') {
@@ -5257,7 +5308,7 @@
           scannerLcd.classList.remove('scan-flash');
         }, 240);
       } else if (res && res.ok && res.isPlu) {
-        showNotification(`[[ico:claim]] PLU Item (${itemRec.name}): Type PLU code ${itemRec.code} & press ENT on Hand Scanner!`, 'high');
+        showNotification(`[[ico:claim]] PLU Item (${itemRec.name}): Enter PLU code ${itemRec.code} & confirm ENT on Hand Scanner!`, 'high');
       }
       return res;
     }
@@ -5280,7 +5331,7 @@
         return;
       }
       if (player.hasElectricJack) {
-        showAlert('[[ico:claim]] Hands occupied operating Electric Jack! Drop/park the jack [Space] before using the Hand Scanner.');
+        showAlert('[[ico:claim]] Hands occupied operating Electric Jack! Drop or park the jack before using the Hand Scanner.');
         SoundSystem.playErrorBuzzer();
         return;
       }
@@ -5566,10 +5617,10 @@
           if (counterLabel) counterLabel.textContent = 'PALLETS AUDITED: ';
           updateStagedCounter();
 
-          showNotification('[[ico:sparkle]] PHASE 2 ACTIVE: Scan each staged pallet with Hand Scanner [F] to verify items & temp specs!', 'low');
+          showNotification('[[ico:sparkle]] PHASE 2 ACTIVE: Scan each staged pallet with the Hand Scanner to verify items & temp specs!', 'low');
           showPopupModal({
             title: '[[ico:sparkle]] PHASE 1 DOCK & STAGING COMPLETE!',
-            message: 'All 7 inbound pallets are staged in their correct temperature zones.\n\n▶ PHASE 2 INITIATED: AUDIT & PIECE VERIFICATION\nEquip your Hand Scanner [F], walk over to each staged pallet in the Cooler, Freezer, and Ambient Dock, and press [SCAN] to audit the 27 cases per pallet.',
+            message: 'All 7 inbound pallets are staged in their correct temperature zones.\n\n▶ PHASE 2 INITIATED: AUDIT & PIECE VERIFICATION\nEquip your Hand Scanner, walk over to each staged pallet in the Cooler, Freezer, and Ambient Dock, and select [SCAN] to audit the 27 cases per pallet.',
             tone: 'success'
           });
         } else {
@@ -5593,7 +5644,7 @@
           SoundSystem.playErrorBuzzer();
           showPopupModal({
             title: '[[ico:claim]] AUDIT INCOMPLETE',
-            message: `Only ${audited} of ${pallets.length} pallets audited. Use your Hand Scanner [F] to inspect and scan the remaining ${pallets.length - audited} pallets.`,
+            message: `Only ${audited} of ${pallets.length} pallets audited. Use your Hand Scanner to inspect and scan the remaining ${pallets.length - audited} pallets.`,
             tone: 'warn'
           });
         }
@@ -6611,7 +6662,7 @@
         onRecallTriggered: (rec) => {
           SoundSystem.playErrorBuzzer();
           setTimeout(() => SoundSystem.playButtonClick(), 260);
-          showAlert(`[[ico:siren]] PRODUCT RECALL ALERT\n\n"${rec.productName}" has been recalled!\n1. Inspect & rearrange units on the Recall Cart top shelf to count them.\n2. Pick up the small gray tote on the bottom shelf & collect each unit into it.\n3. Dump in ${rec.correctBinLabel}, then submit your counted total on Computer Terminal [4].`);
+          showAlert(`[[ico:siren]] PRODUCT RECALL ALERT\n\n"${rec.productName}" has been recalled!\n1. Inspect & rearrange units on the Recall Cart top shelf to count them.\n2. Pick up the small gray tote on the bottom shelf & collect each unit into it.\n3. Dump in ${rec.correctBinLabel}, then submit your counted total on Computer Terminal (Tasks & Recalls).`);
           if (uiState.terminalModalOpen && window.DSDReceipts && typeof window.DSDReceipts.renderTerminalUI === 'function') {
             window.DSDReceipts.renderTerminalUI();
           }
@@ -6711,8 +6762,11 @@
       electricJackWorld.visible = true;
       syncElectricJackBatteryVisuals(undefined, true);
 
+      if (window.DSDCatalog && typeof window.DSDCatalog.resetVendorInvoiceSequences === 'function') {
+        window.DSDCatalog.resetVendorInvoiceSequences({ toArchiveBaseline: true });
+      }
       if (window.WarehouseTrucks) {
-        window.WarehouseTrucks.resetForShift({ tutorialScript: tutScript });
+        window.WarehouseTrucks.resetForShift({ tutorialScript: tutScript, resetInvoiceSequencesToArchive: true });
         DELIVERY_MANIFEST.length = 0;
         DELIVERY_MANIFEST.push(...window.WarehouseTrucks.getNonWarehouseQueue());
       }
@@ -7511,8 +7565,46 @@
             : [],
           stations: getTutorialStationsSnapshot()
         };
+      },
+      getTouchControlsSettings: function () {
+        const mode = touchControlsOverride === null ? 'auto' : (touchControlsOverride ? 'on' : 'off');
+        return {
+          mode: mode,
+          enabled: Boolean(isTouchDevice),
+          override: touchControlsOverride,
+          detected: Boolean(detectedTouchDevice)
+        };
+      },
+      setTouchControlsMode: function (mode) {
+        const norm = mode === 'auto' || mode === null
+          ? 'auto'
+          : (mode === 'on' || mode === true ? 'on' : 'off');
+        if (norm === 'auto') {
+          touchControlsOverride = null;
+          const autoEnabled = Boolean(detectedTouchDevice || seenTouchInput);
+          applyTouchControlsState(autoEnabled, { keepMouseAim: autoEnabled && !detectedTouchDevice && !seenTouchInput });
+        } else if (norm === 'on') {
+          touchControlsOverride = true;
+          applyTouchControlsState(true, { keepMouseAim: !seenTouchInput && !detectedTouchDevice });
+        } else {
+          touchControlsOverride = false;
+          applyTouchControlsState(false);
+        }
+        return this.getTouchControlsSettings();
+      },
+      setTouchControlsEnabled: function (enabled) {
+        const res = this.setTouchControlsMode(enabled ? 'on' : 'off');
+        return Boolean(res && res.enabled);
+      },
+      toggleTouchControls: function () {
+        const nextMode = touchControlsOverride === null
+          ? 'on'
+          : (touchControlsOverride === true ? 'off' : 'auto');
+        const res = this.setTouchControlsMode(nextMode);
+        return Boolean(res && res.enabled);
       }
     };
+    dispatchTouchControlsChange();
     container.classList.toggle('main-menu-open', Boolean(window.DSDGame && window.DSDGame.isMainMenuOpen && window.DSDGame.isMainMenuOpen()));
     syncCrtMonitorDisplay();
 

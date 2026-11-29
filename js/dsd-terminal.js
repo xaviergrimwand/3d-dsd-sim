@@ -1666,7 +1666,7 @@
         const kindTag = task.type === 'shortage'
           ? 'SHORTAGE TASK'
           : (task.type === 'overage' ? 'OVERAGE TASK' : 'MISSING RECEIPT');
-        notify('[[ico:mailbox]] RECEIVING TASK (' + kindTag + '): ' + task.vendorName + ' Inv #' + task.invoiceNo + ' — Terminal [4].', 4500);
+        notify('[[ico:mailbox]] RECEIVING TASK (' + kindTag + '): ' + task.vendorName + ' Inv #' + task.invoiceNo + ' — check Terminal Tasks.', 4500);
       });
       if (state.terminalOpen && (state.currentScreen === 'tasks' || state.currentScreen === 'menu')) {
         renderTerminalUI();
@@ -2903,6 +2903,35 @@
     return pool;
   }
 
+  function allocateTerminalVendorInvoiceNo(vendorNo, deptNo, usedSet) {
+    const catalog = getCatalog();
+    const vNo = padDigits(vendorNo || '101', 3);
+    const dNo = deptNo !== undefined && deptNo !== null ? padDigits(deptNo, 2) : undefined;
+    if (catalog && typeof catalog.allocateNextVendorInvoiceNo === 'function') {
+      return catalog.allocateNextVendorInvoiceNo(vNo, dNo, usedSet ? { usedInvoiceNos: usedSet } : undefined);
+    }
+    const preamble = /^[1-9]\d{2}$/.test(vNo) ? vNo : '110';
+    state.fallbackSeqByVendor = state.fallbackSeqByVendor || {};
+    let nextSeq = (state.fallbackSeqByVendor[vNo] || 0) + 1;
+    while (usedSet && nextSeq <= 999 && usedSet.has(preamble + String(nextSeq).padStart(3, '0'))) {
+      nextSeq += 1;
+    }
+    if (nextSeq > 999) {
+      throw new Error('Invoice sequence overflow (>999) for vendor #' + vNo);
+    }
+    state.fallbackSeqByVendor[vNo] = nextSeq;
+    const inv = preamble + String(nextSeq).padStart(3, '0');
+    if (usedSet && typeof usedSet.add === 'function') usedSet.add(inv);
+    return inv;
+  }
+
+  function observeTerminalVendorInvoiceNo(vendorNo, invoiceNo, deptNo) {
+    const catalog = getCatalog();
+    if (catalog && typeof catalog.observeVendorInvoiceNo === 'function') {
+      catalog.observeVendorInvoiceNo(vendorNo, invoiceNo, deptNo);
+    }
+  }
+
   function generateNightDropInvoices(script) {
     const pool = getDsdVendorsPool();
     state.nightDropInvoices = [];
@@ -2917,6 +2946,8 @@
         const catVendor = (spec.vendorNo && catalog && typeof catalog.getVendor === 'function')
           ? catalog.getVendor(String(spec.vendorNo))
           : null;
+        const vendorNo = padDigits(spec.vendorNo || (catVendor && catVendor.vendorNo) || '143', 3);
+        const deptNo = padDigits(spec.deptNo || (catVendor && catVendor.deptNo) || '14', 2);
         const rawItems = Array.isArray(spec.items) && spec.items.length > 0
           ? spec.items
           : ((catVendor && Array.isArray(catVendor.products) ? catVendor.products.slice(0, 2) : [{ code: '14301', name: 'Tutorial Baked Bread', price: 3.49, unitsPerCase: 8 }]));
@@ -2936,13 +2967,16 @@
             type: p.type || 'ambient'
           };
         });
-        const invNo = padDigits(spec.invoiceNo || (880100 + idx), 6);
+        const invNo = spec.invoiceNo
+          ? padDigits(spec.invoiceNo, 6)
+          : allocateTerminalVendorInvoiceNo(vendorNo, deptNo);
+        observeTerminalVendorInvoiceNo(vendorNo, invNo, deptNo);
         const totalAmount = items.reduce((s, it) => s + it.qty * it.price, 0);
         state.nightDropInvoices.push({
           id: spec.id || ('nd_tut_' + invNo),
           type: isCreditSpec ? 'credit' : 'invoice',
-          vendorNo: padDigits(spec.vendorNo || (catVendor && catVendor.vendorNo) || '143', 3),
-          deptNo: padDigits(spec.deptNo || (catVendor && catVendor.deptNo) || '14', 2),
+          vendorNo: vendorNo,
+          deptNo: deptNo,
           vendorName: spec.vendorName || (catVendor && catVendor.name) || 'SUNRISE BAKERY',
           deptName: spec.deptName || (catVendor && catVendor.deptName) || 'Bakery',
           invoiceNo: invNo,
@@ -2982,11 +3016,7 @@
 
       const isCreditMemo = Boolean(wantCredit && pick.givesCredit !== false && !['12', '22'].includes(pick.deptNo));
 
-      let invNo;
-      do {
-        invNo = String(Math.floor(100000 + Math.random() * 899999));
-      } while (usedInvNos.has(invNo));
-      usedInvNos.add(invNo);
+      const invNo = allocateTerminalVendorInvoiceNo(pick.vendorNo, pick.deptNo, usedInvNos);
 
       const lineCount = isCreditMemo
         ? Math.min(pick.products.length, 1 + Math.floor(Math.random() * 3))
@@ -3458,7 +3488,6 @@
       : ['01', '10', '11', '12', '13', '14', '15', '20', '21', '22', '23', '30', '31', '32', '40', '41', '42', '50', '60'];
 
     const usedInvs = new Set(state.processedReceipts.map((r) => String(r && r.invoiceNo || '')));
-    let nextInvNum = 710100;
     const created = [];
 
     deptList.forEach((rawDept) => {
@@ -3490,12 +3519,7 @@
           type: 'ambient'
         }];
 
-      while (usedInvs.has(String(nextInvNum))) {
-        nextInvNum += 1;
-      }
-      const invoiceNo = String(nextInvNum).padStart(6, '0');
-      usedInvs.add(invoiceNo);
-      nextInvNum += 1;
+      const invoiceNo = allocateTerminalVendorInvoiceNo(vendorNo, deptNo, usedInvs);
 
       const expUnits = items.reduce((s, it) => s + Math.abs(Number(it.qty) || 0), 0);
       const expCost = Number(items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0).toFixed(2));
@@ -3936,7 +3960,7 @@
     }
     if (state.nightDropInvoices.length > 0) {
       playError();
-      notify('[[ico:claim]] Key all Night Drop invoices on the Terminal [1] before filing.');
+      notify('[[ico:claim]] Key all Night Drop invoices on the Terminal (Create Receipt) before filing.');
       return;
     }
     const unprintedStoreCopies = state.processedReceipts.filter(
@@ -3944,7 +3968,7 @@
     );
     if (unprintedStoreCopies.length > 0) {
       playError();
-      notify('[[ico:printer]] Print all Store Copies in Terminal [2] Receipt Ledger before filing.');
+      notify('[[ico:printer]] Print all Store Copies in the Terminal Receipt Ledger before filing.');
       return;
     }
     const unlinkedRecs = state.filingReceipts.filter((r) => !r.linkedToKey);
@@ -4192,6 +4216,10 @@
   function hydrateStaticArchiveHistory(payload) {
     if (!payload || !Array.isArray(payload.days) || payload.days.length === 0) return null;
     state.staticArchiveHistory = payload;
+    const catalog = getCatalog();
+    if (catalog && typeof catalog.seedVendorInvoiceSequencesFromArchive === 'function') {
+      catalog.seedVendorInvoiceSequencesFromArchive(payload, { isBaseline: true, resetToArchive: false });
+    }
     // Populate archive immediately if not already populated with historical days
     if (state.archiveData.length <= 1) {
       generateArchiveData(true);
@@ -4319,8 +4347,25 @@
     const pool = getDsdVendorsPool(true);
     if (pool.length === 0) return;
 
+    const catalog = getCatalog();
+    const procSeqByVendor = {};
+    const nextProcInvoice = (vendorNo, deptNo) => {
+      const vKey = padDigits(vendorNo, 3);
+      const preamble = (catalog && typeof catalog.getVendorInvoicePreamble === 'function')
+        ? catalog.getVendorInvoicePreamble(vKey, deptNo)
+        : (/^[1-9]\d{2}$/.test(vKey) ? vKey : '110');
+      const seq = (procSeqByVendor[vKey] || 0) + 1;
+      if (seq > 999) {
+        throw new Error('Procedural archive invoice overflow (>999) for vendor #' + vKey);
+      }
+      procSeqByVendor[vKey] = seq;
+      return preamble + String(seq).padStart(3, '0');
+    };
+
     let serialCounter = 1200;
-    for (let d = 1; d <= 31; d++) {
+    const proceduralDaysNewestFirst = [];
+    // Walk chronologically from oldest day (d=31) to newest day (d=1) so XYZ001.. increment cleanly forward
+    for (let d = 31; d >= 1; d--) {
       const dateStr = formatOffsetDateLabel(d);
       const colorHex = ARCHIVE_COLORS[d % ARCHIVE_COLORS.length];
       const vendorCount = Math.min(pool.length, 2 + (d % 4));
@@ -4329,7 +4374,7 @@
 
       for (let v = 0; v < vendorCount; v++) {
         const pick = shuffled[v];
-        const invNo = String(200000 + ((d * 7919 + v * 131) % 780000));
+        const invNo = nextProcInvoice(pick.vendorNo, pick.deptNo);
         const prodCount = Math.min(pick.products.length, 2 + ((d + v) % 3));
         const hasShortStamp = pick.deptNo !== '01' && ((d + v) % 5 === 0);
         const items = pick.products.slice(0, prodCount).map((p, idx) => {
@@ -4373,7 +4418,7 @@
         if (pick.deptNo !== '01' && pick.deptNo !== '12' && pick.deptNo !== '22' && (d + v) % 5 === 1 && pick.products.length > 0) {
           const cp = pick.products[0];
           const cQty = -1;
-          const cInvNo = String(parseInt(invNo, 10) + 1);
+          const cInvNo = nextProcInvoice(pick.vendorNo, pick.deptNo);
           creditDoc = {
             docNo: cInvNo,
             items: [{ code: String(cp.code), name: cp.name, qty: cQty, price: Number(cp.price) || 0 }],
@@ -4405,7 +4450,7 @@
         });
       }
 
-      state.archiveData.push({
+      proceduralDaysNewestFirst.unshift({
         dateStr: dateStr,
         isToday: false,
         placeholder: false,
@@ -4413,7 +4458,13 @@
         vendors: dayVendors
       });
     }
+    proceduralDaysNewestFirst.forEach((day) => {
+      state.archiveData.push(day);
+    });
     state.proceduralArchiveSnapshot = state.archiveData.slice(1).map((rawDay) => cloneArchiveDataPayload(rawDay));
+    if (catalog && typeof catalog.seedVendorInvoiceSequencesFromArchive === 'function') {
+      catalog.seedVendorInvoiceSequencesFromArchive(state.proceduralArchiveSnapshot, { isBaseline: true, resetToArchive: false });
+    }
     syncArchiveReceiptsToLedger();
   }
 
