@@ -1319,6 +1319,7 @@
     if (type === 'electric_jack') return adaptElectricJack(inter, context);
     if (type === 'pallet') return adaptPallet(inter, context);
     if (type === 'driver') return adaptDriver(inter, context);
+    if (type === 'merchandiser') return adaptMerchandiser(inter, context);
 
     return null;
   }
@@ -1753,6 +1754,106 @@
     };
   }
 
+  function adaptMerchandiser(inter, ctx) {
+    if (!inter) return null;
+    const context = ctx || {};
+    const ds = context.deliverySystem || global.DeliverySystem || null;
+    const session = inter.session || (inter.target && inter.target.session) || {};
+    const liveMeta = (typeof inter.getInfotipMeta === 'function')
+      ? inter.getInfotipMeta()
+      : ((ds && typeof ds.getMerchandiserInfo === 'function') ? ds.getMerchandiserInfo(session) : null);
+
+    const d = session.delivery || {};
+    const st = String((liveMeta && liveMeta.state) || session.state || 'MERCH_WALK_TO_PALLET');
+    const merchName = String((liveMeta && liveMeta.name) || session.name || inter.name || 'Vendor Merchandiser');
+    const carrierLabel = String((liveMeta && liveMeta.carrier) || d.carrier || d.vendor || 'DSD Vendor');
+    const vendorNo = String((liveMeta && liveMeta.vendorNo) || d.vendorNo || '').trim();
+
+    const isReturningOverstock = liveMeta
+      ? Boolean(liveMeta.isReturningOverstock)
+      : (st === 'MERCH_RETURN_TO_BIN' || st === 'MERCH_DROPPING_AT_BIN');
+    const isExiting = (st === 'MERCH_EXIT_TO_SALES_FLOOR');
+    const casesToStock = Math.max(0, Number(liveMeta ? liveMeta.casesToStock : 0) || 0);
+    const palletsRemaining = Math.max(0, Number(liveMeta ? liveMeta.palletsRemaining : 0) || 0);
+    const carryingOverstock = Math.max(0, Number(liveMeta ? liveMeta.carryingOverstockCount : 0) || 0);
+    const targetRackLabel = (liveMeta && liveMeta.targetRackLabel) ? String(liveMeta.targetRackLabel) : '';
+    const totalDropped = Math.max(0, Number(liveMeta ? liveMeta.totalOverstockDropped : 0) || 0);
+
+    let phaseText = 'HEADING TO PALLET';
+    if (st === 'MERCH_INSERT_FORKS' || st === 'MERCH_LIFTING_PALLET' || st === 'MERCH_BACK_OUT') {
+      phaseText = 'HITCHING PALLET';
+    } else if (st === 'MERCH_PULL_TO_SALES_FLOOR') {
+      phaseText = 'PULLING TO SALES FLOOR';
+    } else if (st === 'MERCH_STOCKING_FLOOR') {
+      phaseText = 'STOCKING SALES FLOOR';
+    } else if (st === 'MERCH_RETURN_TO_BIN') {
+      phaseText = targetRackLabel ? `HEADING TO ${targetRackLabel.toUpperCase()}` : 'RETURNING WITH OVERSTOCK';
+    } else if (st === 'MERCH_DROPPING_AT_BIN') {
+      phaseText = targetRackLabel ? `DROPPING AT ${targetRackLabel.toUpperCase()}` : 'DROPPING OVERSTOCK';
+    } else if (isExiting) {
+      phaseText = 'EXITING TO SALES FLOOR';
+    }
+
+    const vendorTokens = [
+      { cls: 'ti-deliv-vt', text: 'MERCHANDISER' },
+      { cls: 'ti-dept-tag', text: vendorNo ? `#${vendorNo} ${carrierLabel}` : carrierLabel }
+    ];
+
+    const facts = [{ key: 'VENDOR', tokens: vendorTokens }];
+
+    if (isReturningOverstock) {
+      const overTokens = [
+        { cls: 'ti-st-warn', text: `${carryingOverstock} OVERSTOCK CASE${carryingOverstock === 1 ? '' : 'S'}` }
+      ];
+      if (targetRackLabel) {
+        overTokens.push({ cls: 'ti-bin-placed', text: `DROP → ${targetRackLabel.toUpperCase()}` });
+      }
+      facts.push({ key: 'OVERSTOCK', tokens: overTokens });
+      if (casesToStock > 0) {
+        facts.push({
+          key: 'REMAINING',
+          tokens: [
+            { cls: 'ti-st-neutral', text: `${casesToStock} CASE${casesToStock === 1 ? '' : 'S'} TO STOCK` },
+            { cls: 'ti-st-neutral', text: `${palletsRemaining} PALLET${palletsRemaining === 1 ? '' : 'S'}` }
+          ]
+        });
+      }
+    } else if (isExiting) {
+      const doneTokens = [
+        { cls: 'ti-st-ok', text: '0 CASES REMAINING' }
+      ];
+      if (totalDropped > 0) {
+        doneTokens.push({ cls: 'ti-st-neutral', text: `${totalDropped} OVERSTOCK DROPPED` });
+      }
+      facts.push({ key: 'STATUS', tokens: doneTokens });
+    } else {
+      const stockTokens = [
+        { cls: 'ti-st-ok', text: `${casesToStock} CASE${casesToStock === 1 ? '' : 'S'} TO STOCK` }
+      ];
+      if (palletsRemaining > 0) {
+        stockTokens.push({ cls: 'ti-st-neutral', text: `${palletsRemaining} PALLET${palletsRemaining === 1 ? '' : 'S'}` });
+      }
+      stockTokens.push({ cls: 'ti-st-neutral', text: phaseText });
+      facts.push({ key: 'WORK', tokens: stockTokens });
+    }
+
+    return {
+      tone: isReturningOverstock ? 'warn' : (isExiting ? 'ok' : 'info'),
+      icon: 'driver',
+      title: merchName,
+      subtitle: `${carrierLabel} Merchandiser · ${phaseText}`,
+      catChip: isReturningOverstock ? 'OVERSTOCK DROP' : (isExiting ? 'COMPLETE' : 'WORKING'),
+      catChipCls: isReturningOverstock ? 'hdr-warn' : (isExiting ? 'hdr-ok' : ''),
+      facts: facts,
+      actions: [{
+        key: 'Blocked',
+        touch: 'BLOCKED',
+        touchCls: 'use',
+        verb: 'View-Only — Merchandiser Working Independently'
+      }]
+    };
+  }
+
   function adaptHeldState(ctx) {
     const context = ctx || {};
     const racks = context.racks || global.BackstockRacks || null;
@@ -1887,6 +1988,7 @@
     adaptElectricJack: adaptElectricJack,
     adaptPallet: adaptPallet,
     adaptDriver: adaptDriver,
+    adaptMerchandiser: adaptMerchandiser,
     adaptHeldState: adaptHeldState,
     resolveActiveSpec: resolveActiveSpec
   };

@@ -201,6 +201,10 @@
     return ['inventory', 'inventory-list', 'inventory-confirm', 'inventory-done'].includes(state.scanner.screen);
   }
 
+  function isScannerDsdCheckinMode() {
+    return ['create', 'resume', 'scanning', 'list', 'totals', 'totals-edit', 'confirm-finalize', 'finalized'].includes(state.scanner.screen);
+  }
+
   function ensureScannerSession(d) {
     const sc = state.scanner;
     if (sc.screen === 'finalized') {
@@ -3790,6 +3794,9 @@
       const modalOpen = Boolean(overlayEl && overlayEl.classList.contains('active'));
       global.BackstockRacks.syncInventoryVisuals(modalOpen && isScannerInventoryMode());
     }
+    if (bridge.cfg && typeof bridge.cfg.onScannerUiRendered === 'function') {
+      bridge.cfg.onScannerUiRendered();
+    }
   }
 
 
@@ -3817,6 +3824,7 @@
     scanBackstockCaseForLabel,
     scanBackstockCase,
     isScannerInventoryMode,
+    isScannerDsdCheckinMode,
     isInventoryAuditFinalized() {
       return Boolean(state.scanner && state.scanner.inventory && state.scanner.inventory.finalized);
     },

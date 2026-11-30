@@ -1194,7 +1194,19 @@
           }
         },
         onTakeElectricJack: () => takeElectricJack(),
-        getDeliverySystem: () => DeliverySystem
+        getDeliverySystem: () => DeliverySystem,
+        isDsdCheckinHighlightActive: (delivery) => Boolean(
+          uiState.scannerModalOpen &&
+          window.DSDReceipts &&
+          typeof window.DSDReceipts.isScannerDsdCheckinMode === 'function' &&
+          window.DSDReceipts.isScannerDsdCheckinMode() &&
+          (!delivery || (!delivery.completed && !delivery.isFinalized && !delivery.refused)) &&
+          (!DeliverySystem.activeDelivery || !delivery || DeliverySystem.activeDelivery.id === delivery.id)
+        ),
+        isOverageFlagModeFor: (delivery) => Boolean(
+          uiState.overageDeliveryId && delivery && uiState.overageDeliveryId === delivery.id &&
+          !delivery.completed && !delivery.isFinalized && !delivery.refused
+        )
       }
     });
 
@@ -1208,6 +1220,21 @@
       syncDeliveryBoxesVisuals,
       getActiveDeliveryBoxMeshes
     } = models;
+
+    function syncAllDeliveryBoxHighlights() {
+      const seen = new Set();
+      if (DeliverySystem && Array.isArray(DeliverySystem.sessions)) {
+        DeliverySystem.sessions.forEach((s) => {
+          if (s && s.delivery && !seen.has(s.delivery)) {
+            seen.add(s.delivery);
+            syncDeliveryBoxesVisuals(s.delivery);
+          }
+        });
+      }
+      if (DeliverySystem && DeliverySystem.activeDelivery && !seen.has(DeliverySystem.activeDelivery)) {
+        syncDeliveryBoxesVisuals(DeliverySystem.activeDelivery);
+      }
+    }
 
     const deliveryCtrl = global.WarehouseDelivery.createController({
       scene,
@@ -3904,7 +3931,8 @@
           !(window.ShiftClock && typeof window.ShiftClock.isAfterNoon === 'function' && window.ShiftClock.isAfterNoon())
         );
         const isTrashBlocked = Boolean(focusedInteractible.type === 'trash_can' && !hasHeldReceiptSlips());
-        crtMaskMat.color.setHex((isTimeclockBlocked || isTrashBlocked) ? 0xef4444 : 0x22c55e);
+        const isMerchandiserBlocked = Boolean(focusedInteractible.type === 'merchandiser');
+        crtMaskMat.color.setHex((isTimeclockBlocked || isTrashBlocked || isMerchandiserBlocked) ? 0xef4444 : 0x22c55e);
         focusHighlightGroup.position.copy(focusedInteractible.boxCenter);
         focusHighlightGroup.scale.copy(focusedInteractible.boxSize);
         crtMaskMat.opacity = pulse;
@@ -4547,25 +4575,37 @@
       dockDoors.forEach((dd) => syncDoorStationVisual(dd.stationCtrl, dd.beaconColor));
       syncDoorStationVisual(sideRollupDoor.stationCtrl, sideRollupDoor.beaconColor);
 
-      // Animate Double Swinging Black Impact Doors for Freezer & Cooler
+      // Animate Double Swinging Black Impact Doors for Freezer & Cooler (for player and active NPCs/carts/pallets)
+      const npcDoorPositions = (DeliverySystem && typeof DeliverySystem.getActiveActorDoorPositions === 'function')
+        ? DeliverySystem.getActiveActorDoorPositions()
+        : [];
       coldDoors.forEach(cd => {
-        const dx = player.position.x - cd.worldX;
-        const dz = player.position.z - cd.worldZ;
-        // Detect when player approaches or enters the doorway
-        const isNearDoor = (Math.abs(dx) < 1.7 && Math.abs(dz) < 2.8);
+        let openerZ = null;
+        if (Math.abs(player.position.x - cd.worldX) < 1.7 && Math.abs(player.position.z - cd.worldZ) < 2.8) {
+          openerZ = player.position.z;
+        } else {
+          for (let i = 0; i < npcDoorPositions.length; i++) {
+            const np = npcDoorPositions[i];
+            if (np && Math.abs(np.x - cd.worldX) < 1.65 && Math.abs(np.z - cd.worldZ) < 3.6) {
+              openerZ = np.z;
+              break;
+            }
+          }
+        }
+        const isNearDoor = (openerZ !== null);
 
         if (isNearDoor) {
           // Lock in swing direction upon entering so doors NEVER reverse mid-crossing!
           // - Approaching from dock (Z < doorZ): swing South (+Z) into cold room (swingAway = -1)
           // - Approaching from inside cold room (Z >= doorZ): swing North (-Z) into dock (swingAway = 1)
           if (cd.activeDirection === 0) {
-            cd.activeDirection = (player.position.z < cd.worldZ) ? -1 : 1;
+            cd.activeDirection = (openerZ < cd.worldZ) ? -1 : 1;
             SoundSystem.playDoorSwing();
           }
 
           // Maintain locked direction throughout entire crossing
-          cd.targetLeftAngle = cd.activeDirection * 1.40;
-          cd.targetRightAngle = -cd.activeDirection * 1.40;
+          cd.targetLeftAngle = cd.activeDirection * 1.48;
+          cd.targetRightAngle = -cd.activeDirection * 1.48;
         } else {
           // Player has cleared the doorway: return doors to closed center
           cd.targetLeftAngle = 0;
@@ -4578,8 +4618,8 @@
           }
         }
 
-        // Smooth spring return physics interpolation
-        const swingSpeed = 0.14;
+        // Smooth spring return physics interpolation (open promptly ahead of approaching NPCs/pallets)
+        const swingSpeed = isNearDoor ? 0.22 : 0.11;
         cd.currentLeftAngle += (cd.targetLeftAngle - cd.currentLeftAngle) * swingSpeed;
         cd.currentRightAngle += (cd.targetRightAngle - cd.currentRightAngle) * swingSpeed;
 
@@ -5390,7 +5430,7 @@
       if (DeliverySystem.resolveFocusedDeliveryForPlayer) {
         DeliverySystem.resolveFocusedDeliveryForPlayer();
       }
-      if (DeliverySystem.activeDelivery) syncDeliveryBoxesVisuals(DeliverySystem.activeDelivery);
+      syncAllDeliveryBoxHighlights();
       let hoveredSupplyPrefill = null;
       if (targetScannerScreen === 'supply' && window.BackstockRacks) {
         let cand = uiState.hoveredBackstockCase;
@@ -5450,6 +5490,7 @@
       if (window.DSDReceipts && typeof window.DSDReceipts.clearScannerMessage === 'function') {
         window.DSDReceipts.clearScannerMessage();
       }
+      syncAllDeliveryBoxHighlights();
       updateLockHintDisplay();
       syncPhase2ContainerClasses();
       if (!silent) SoundSystem.playButtonClick();
@@ -7035,8 +7076,13 @@
           }
         },
         getUnfinishedWork: () => {
+          if (DeliverySystem && typeof DeliverySystem.settlePendingOverstockOnShiftEnd === 'function') {
+            DeliverySystem.settlePendingOverstockOnShiftEnd();
+          }
           const bsState = syncBackstockCompletionFlags();
-          const insideSessions = DeliverySystem.sessions.filter((s) => s.state !== 'LEAVING');
+          const insideSessions = DeliverySystem.sessions.filter((s) =>
+            s.state !== 'LEAVING' && !(s.delivery && (s.delivery.completed || s.delivery.isFinalized))
+          );
           const whSummary = (window.WarehouseTrucks && typeof window.WarehouseTrucks.getUnfinishedSummary === 'function')
             ? window.WarehouseTrucks.getUnfinishedSummary()
             : { outstandingWarehouse: 0 };
@@ -7210,7 +7256,9 @@
         getHoveredClaimsItem: () => uiState.hoveredClaimsItem,
         focusDeliveryById: (id) => {
           if (id) DeliverySystem.focusDelivery(id);
+          syncAllDeliveryBoxHighlights();
         },
+        onScannerUiRendered: () => syncAllDeliveryBoxHighlights(),
         onBarcodeScanned: triggerScanVisualFeedback,
         isPalletTarget: () => false,
         onDeliveryRefused: (d) => {

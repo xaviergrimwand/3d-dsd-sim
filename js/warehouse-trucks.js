@@ -16,7 +16,8 @@
     'elena', 'hannah', 'nadia', 'claire', 'maya', 'tessa', 'rachel', 'lauren',
     'sarah', 'maria', 'lisa', 'laura', 'emily', 'sophia', 'chloe', 'olivia',
     'grace', 'diana', 'monica', 'paula', 'brenda', 'karen', 'jessica', 'amber',
-    'jenna', 'natalie', 'veronica', 'samantha', 'ashley', 'nicole', 'megan'
+    'jenna', 'natalie', 'veronica', 'samantha', 'ashley', 'nicole', 'megan',
+    'brianna', 'camila', 'kendra', 'simone', 'valerie', 'alicia', 'naomi', 'gemma'
   ]);
 
   const DRIVER_NAMES_POOL = [

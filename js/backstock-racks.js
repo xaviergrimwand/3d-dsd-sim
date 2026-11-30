@@ -1510,46 +1510,235 @@
     return out;
   }
 
+  function buildOverstockSpecsForCases(caseList, delivery, opts) {
+    const cases = Array.isArray(caseList) ? caseList : [];
+    const rollFn = (opts && typeof opts.rollFn === 'function') ? opts.rollFn : Math.random;
+    const isSupplyVendorDelivery = Boolean(
+      delivery && (String(delivery.deptNo || '') === '60' || String(delivery.vendorNo || '') === '601')
+    );
+
+    const allSpecs = [];
+    const specsByRack = {};
+
+    cases.forEach((entry) => {
+      if (!entry) return;
+      const isSupplyEntry = isSupplyVendorDelivery || String(entry.deptNo || '') === '60';
+      // Dept 60 is the only vendor with 100% overstock; standard DSD vendors roll 14% per case
+      if (!isSupplyEntry && rollFn() >= OVERSTOCK_CHANCE_PER_CASE) return;
+      const rackId = resolveRackIdForItem(entry, delivery);
+      const spec = {
+        rackId: rackId,
+        boxId: entry.boxId || null,
+        code: entry.code,
+        name: entry.name,
+        deptNo: entry.deptNo,
+        vendorNo: entry.vendorNo || (delivery ? delivery.vendorNo : ''),
+        vendorName: entry.vendorName || (delivery ? (delivery.carrier || delivery.vendorName || '') : ''),
+        type: entry.type || 'ambient',
+        size: entry.size || resolveCaseSize(entry),
+        unitsPerCase: entry.unitsPerCase,
+        notScannable: Boolean(entry.notScannable),
+        source: isSupplyEntry ? 'supply_delivery' : 'delivery',
+        deliveryId: delivery ? delivery.id : null
+      };
+      allSpecs.push(spec);
+      if (!Array.isArray(specsByRack[rackId])) specsByRack[rackId] = [];
+      specsByRack[rackId].push(spec);
+    });
+
+    return {
+      totalCount: allSpecs.length,
+      allSpecs: allSpecs,
+      specsByRack: specsByRack
+    };
+  }
+
+  function planOverstockForCases(caseList, delivery, opts) {
+    return buildOverstockSpecsForCases(caseList, delivery, opts);
+  }
+
+  function planOverstockForDelivery(delivery, opts) {
+    if (!delivery || delivery.refused || delivery.type === 'warehouse') {
+      return { totalCount: 0, allSpecs: [], specsByRack: {} };
+    }
+    if (delivery.backstockPlanned && delivery._plannedOverstockPlan) {
+      return delivery._plannedOverstockPlan;
+    }
+    const deliveredCases = collectDeliveredPhysicalCases(delivery);
+    const plan = buildOverstockSpecsForCases(deliveredCases, delivery, opts);
+    delivery.backstockPlanned = true;
+    delivery._plannedOverstockPlan = plan;
+    return plan;
+  }
+
+  function isPalletNearRackHome(pallet, rackId) {
+    if (!pallet || pallet.rackId !== rackId || pallet.isHitched) return false;
+    if (pallet.group && pallet.group.visible === false) return false;
+    const hx = Number.isFinite(Number(pallet.homeX)) ? Number(pallet.homeX) : Number(pallet.x) || 0;
+    const hz = Number.isFinite(Number(pallet.homeZ)) ? Number(pallet.homeZ) : Number(pallet.z) || 0;
+    const cx = pallet.group && pallet.group.position ? Number(pallet.group.position.x) : Number(pallet.x) || 0;
+    const cz = pallet.group && pallet.group.position ? Number(pallet.group.position.z) : Number(pallet.z) || 0;
+    return Math.hypot(cx - hx, cz - hz) <= 2.35;
+  }
+
+  function registerPalletInState(pallet, fallbackIdx) {
+    if (!pallet || !pallet.rackId) return null;
+    const pId = pallet.palletId || `${pallet.rackId}_p${fallbackIdx || ((state.world && Array.isArray(state.world.overstockPallets)) ? state.world.overstockPallets.length : 1)}`;
+    pallet.palletId = pId;
+    if (!state.palletStateById[pId]) {
+      state.palletStateById[pId] = {
+        palletId: pId,
+        pallet: pallet,
+        columnHeights: [0, 0, 0, 0],
+        cases: []
+      };
+    }
+    if (!Array.isArray(state.palletIdsByRackId[pallet.rackId])) {
+      state.palletIdsByRackId[pallet.rackId] = [];
+    }
+    if (state.palletIdsByRackId[pallet.rackId].indexOf(pId) === -1) {
+      state.palletIdsByRackId[pallet.rackId].push(pId);
+    }
+    syncPalletVisibility(pId);
+    return state.palletStateById[pId];
+  }
+
+  function registerPalletHitTargets(pallet, hitMat) {
+    if (!pallet || !pallet.bounds || !state.scene || typeof THREE === 'undefined') return;
+    if (pallet._backstockHitRegistered) return;
+    pallet._backstockHitRegistered = true;
+    const mat = hitMat || new THREE.MeshBasicMaterial({ visible: false });
+    const sx = Math.max(0.4, Number(pallet.width) || (pallet.bounds.maxX - pallet.bounds.minX));
+    const sz = Math.max(0.4, Number(pallet.depth) || (pallet.bounds.maxZ - pallet.bounds.minZ));
+    const sy = 0.70;
+    const hitMesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+    hitMesh.userData.backstockPalletRef = pallet;
+    if (pallet.group && typeof pallet.group.add === 'function') {
+      hitMesh.position.set(0, pallet.topY + sy / 2 - 0.06, 0);
+      pallet.group.add(hitMesh);
+    } else {
+      hitMesh.position.set(pallet.x, pallet.topY + sy / 2 - 0.06, pallet.z);
+      state.scene.add(hitMesh);
+    }
+    state.palletHitMeshes.push(hitMesh);
+
+    const spawnHitMesh = new THREE.Mesh(new THREE.BoxGeometry(sx + 0.45, 0.55, sz + 0.45), mat);
+    spawnHitMesh.userData.backstockSpawnPalletRef = pallet;
+    const sxPos = Number.isFinite(Number(pallet.homeX)) ? Number(pallet.homeX) : Number(pallet.x) || 0;
+    const szPos = Number.isFinite(Number(pallet.homeZ)) ? Number(pallet.homeZ) : Number(pallet.z) || 0;
+    spawnHitMesh.position.set(sxPos, 0.25, szPos);
+    if (spawnHitMesh.rotation) spawnHitMesh.rotation.y = Number(pallet.homeRotY) || 0;
+    state.scene.add(spawnHitMesh);
+    state.spawnHitMeshes.push(spawnHitMesh);
+  }
+
+  function ensurePalletForDrop(rackId) {
+    const recs = getPalletRecordsForRack(rackId);
+    const localRecs = recs.filter((r) => r && r.pallet && isPalletNearRackHome(r.pallet, rackId));
+    if (localRecs.length > 0) {
+      let best = localRecs[0];
+      for (let i = 1; i < localRecs.length; i++) {
+        if (localRecs[i].cases.length < best.cases.length) best = localRecs[i];
+      }
+      return best;
+    }
+
+    // No overstock pallet currently sitting at this rack's drop zone: dynamically spawn a new one
+    if (state.world && typeof state.world.createOverstockFloorPallet === 'function') {
+      const slotMap = state.world.OVERSTOCK_PALLET_HOME_SLOTS || {};
+      const slotList = Array.isArray(slotMap[rackId]) ? slotMap[rackId] : [];
+      const existingPallets = Array.isArray(state.world.overstockPallets) ? state.world.overstockPallets : [];
+      let chosenSlot = slotList[0] || null;
+      for (let i = 0; i < slotList.length; i++) {
+        const s = slotList[i];
+        const occupied = existingPallets.some((op) => {
+          if (!op || (op.group && op.group.visible === false)) return false;
+          const ox = op.group && op.group.position ? op.group.position.x : Number(op.x) || 0;
+          const oz = op.group && op.group.position ? op.group.position.z : Number(op.z) || 0;
+          return Math.hypot(ox - s.x, oz - s.z) < 0.90;
+        });
+        if (!occupied) {
+          chosenSlot = s;
+          break;
+        }
+      }
+      if (chosenSlot) {
+        const createdPallet = state.world.createOverstockFloorPallet({
+          palletId: `${rackId}_dyn_${existingPallets.length + 1}`,
+          rackId: rackId,
+          zone: chosenSlot.zone,
+          label: chosenSlot.label,
+          accentCss: chosenSlot.accentCss,
+          x: chosenSlot.x,
+          z: chosenSlot.z,
+          rotY: chosenSlot.rotY || 0
+        });
+        if (createdPallet) {
+          const rec = registerPalletInState(createdPallet, existingPallets.length);
+          registerPalletHitTargets(createdPallet);
+          if (typeof state.playDropSound === 'function') state.playDropSound();
+          return rec;
+        }
+      }
+    }
+    return pickTargetPalletForRack(rackId);
+  }
+
+  function dropOverstockCaseBatch(rackId, caseSpecs, delivery, opts) {
+    const list = Array.isArray(caseSpecs) ? caseSpecs : [];
+    if (!list.length) return { droppedCount: 0, cases: [], rackId: rackId, rackName: getRackDisplayName(rackId) };
+    const targetPalletRec = ensurePalletForDrop(rackId);
+    const palletId = targetPalletRec ? targetPalletRec.palletId : null;
+    const createdCases = [];
+    list.forEach((spec) => {
+      const created = addCaseToOverstockPallet({
+        rackId: rackId,
+        palletId: palletId,
+        code: spec.code,
+        name: spec.name,
+        deptNo: spec.deptNo,
+        vendorNo: spec.vendorNo || (delivery ? delivery.vendorNo : ''),
+        vendorName: spec.vendorName || (delivery ? (delivery.carrier || delivery.vendorName || '') : ''),
+        type: spec.type,
+        size: spec.size,
+        unitsPerCase: spec.unitsPerCase,
+        notScannable: spec.notScannable,
+        source: spec.source || 'delivery',
+        deliveryId: (delivery && delivery.id) || spec.deliveryId || null
+      });
+      if (created) createdCases.push(created);
+    });
+    if (delivery) {
+      delivery.backstockSpawned = true;
+    }
+    if (createdCases.length > 0 && !(opts && opts.silentSound) && typeof state.playDropSound === 'function') {
+      state.playDropSound();
+    }
+    return {
+      droppedCount: createdCases.length,
+      cases: createdCases,
+      rackId: rackId,
+      rackName: getRackDisplayName(rackId)
+    };
+  }
+
   function spawnOverstockFromDelivery(delivery) {
     if (!delivery || delivery.refused || delivery.backstockSpawned) return [];
     if (delivery.type === 'warehouse') return [];
     if (delivery._isNightDrop || delivery._isPinnedArchive || delivery._isTaskCorrection) return [];
     if (!delivery.completed && !delivery.isFinalized) return [];
 
+    const plan = planOverstockForDelivery(delivery);
     delivery.backstockSpawned = true;
-
-    const deliveredCases = collectDeliveredPhysicalCases(delivery);
-    if (!deliveredCases.length) return [];
-
-    const isSupplyVendorDelivery = Boolean(
-      String(delivery.deptNo || '') === '60' ||
-      String(delivery.vendorNo || '') === '601'
-    );
+    if (!plan.allSpecs.length) return [];
 
     const spawned = [];
     const racksTouched = new Set();
 
-    deliveredCases.forEach((entry) => {
-      const isSupplyEntry = isSupplyVendorDelivery || String(entry.deptNo || '') === '60';
-      // Dept 60 is the only vendor with 100% overstock; standard DSD vendors roll 14% per case
-      if (!isSupplyEntry && Math.random() >= OVERSTOCK_CHANCE_PER_CASE) return;
-      const rackId = resolveRackIdForItem(entry, delivery);
-      const created = addCaseToOverstockPallet({
-        rackId: rackId,
-        code: entry.code,
-        name: entry.name,
-        deptNo: entry.deptNo,
-        vendorNo: entry.vendorNo || delivery.vendorNo,
-        vendorName: entry.vendorName || delivery.carrier || delivery.vendorName || '',
-        type: entry.type,
-        size: entry.size,
-        unitsPerCase: entry.unitsPerCase,
-        notScannable: entry.notScannable,
-        source: isSupplyEntry ? 'supply_delivery' : 'delivery',
-        deliveryId: delivery.id
-      });
-      if (created) {
-        spawned.push(created);
+    Object.keys(plan.specsByRack).forEach((rackId) => {
+      const res = dropOverstockCaseBatch(rackId, plan.specsByRack[rackId], delivery, { silentSound: true });
+      if (res.createdCount || res.droppedCount > 0) {
+        spawned.push(...res.cases);
         racksTouched.add(rackId);
       }
     });
@@ -1622,29 +1811,7 @@
 
     const overstockPallets = Array.isArray(state.world.overstockPallets) ? state.world.overstockPallets : [];
     overstockPallets.forEach((pallet) => {
-      if (!pallet || !pallet.bounds) return;
-      const sx = Math.max(0.4, Number(pallet.width) || (pallet.bounds.maxX - pallet.bounds.minX));
-      const sz = Math.max(0.4, Number(pallet.depth) || (pallet.bounds.maxZ - pallet.bounds.minZ));
-      const sy = 0.70;
-      const hitMesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), hitMat);
-      hitMesh.userData.backstockPalletRef = pallet;
-      if (pallet.group && typeof pallet.group.add === 'function') {
-        hitMesh.position.set(0, pallet.topY + sy / 2 - 0.06, 0);
-        pallet.group.add(hitMesh);
-      } else {
-        hitMesh.position.set(pallet.x, pallet.topY + sy / 2 - 0.06, pallet.z);
-        state.scene.add(hitMesh);
-      }
-      state.palletHitMeshes.push(hitMesh);
-
-      const spawnHitMesh = new THREE.Mesh(new THREE.BoxGeometry(sx + 0.45, 0.55, sz + 0.45), hitMat);
-      spawnHitMesh.userData.backstockSpawnPalletRef = pallet;
-      const sxPos = Number.isFinite(Number(pallet.homeX)) ? Number(pallet.homeX) : Number(pallet.x) || 0;
-      const szPos = Number.isFinite(Number(pallet.homeZ)) ? Number(pallet.homeZ) : Number(pallet.z) || 0;
-      spawnHitMesh.position.set(sxPos, 0.25, szPos);
-      if (spawnHitMesh.rotation) spawnHitMesh.rotation.y = Number(pallet.homeRotY) || 0;
-      state.scene.add(spawnHitMesh);
-      state.spawnHitMeshes.push(spawnHitMesh);
+      registerPalletHitTargets(pallet, hitMat);
     });
   }
 
@@ -1680,20 +1847,7 @@
       ? state.world.overstockPallets
       : [];
     overstockPallets.forEach((pallet, idx) => {
-      if (!pallet || !pallet.rackId) return;
-      const pId = pallet.palletId || `${pallet.rackId}_p${idx + 1}`;
-      pallet.palletId = pId;
-      state.palletStateById[pId] = {
-        palletId: pId,
-        pallet: pallet,
-        columnHeights: [0, 0, 0, 0],
-        cases: []
-      };
-      if (!Array.isArray(state.palletIdsByRackId[pallet.rackId])) {
-        state.palletIdsByRackId[pallet.rackId] = [];
-      }
-      state.palletIdsByRackId[pallet.rackId].push(pId);
-      syncPalletVisibility(pId);
+      registerPalletInState(pallet, idx + 1);
     });
   }
 
@@ -2514,6 +2668,10 @@
     advanceShift: advanceShift,
     update: update,
     spawnStartingBackstock: spawnStartingBackstock,
+    planOverstockForDelivery: planOverstockForDelivery,
+    planOverstockForCases: planOverstockForCases,
+    ensurePalletForDrop: ensurePalletForDrop,
+    dropOverstockCaseBatch: dropOverstockCaseBatch,
     spawnOverstockFromDelivery: spawnOverstockFromDelivery,
     resolveRackIdForItem: resolveRackIdForItem,
     getRackDisplayName: getRackDisplayName,

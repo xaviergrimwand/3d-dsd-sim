@@ -108,9 +108,10 @@
       const o = opts || {};
       const dockDoors = typeof cfg.getDockDoors === 'function' ? (cfg.getDockDoors() || []) : [];
       const allowEastExit = Boolean(o.allowEastExit);
+      const allowWestSalesDoor = Boolean(o.allowWestSalesDoor && pz >= 8.10 && pz <= 11.10);
       const ignoreStatic = Boolean(o.ignoreStatic);
 
-      if (px - r < minWorldX || pz - r < minWorldZ || pz + r > maxWorldZ) {
+      if ((!allowWestSalesDoor && px - r < minWorldX) || (allowWestSalesDoor && px - r < ORIGIN_X - 0.85) || pz - r < minWorldZ || pz + r > maxWorldZ) {
         return { hit: true, hitPlayer: false };
       }
       if (!allowEastExit && px + r > maxWorldX) {
@@ -218,6 +219,7 @@
       const obstacles = o.obstacles;
       const ptOpts = {
         allowEastExit: Boolean(o.allowEastExit),
+        allowWestSalesDoor: Boolean(o.allowWestSalesDoor),
         ignoreStatic: Boolean(o.ignoreStatic)
       };
 
@@ -336,18 +338,41 @@
     const SoundSystem = global.SoundSystem;
     const { ORIGIN_X, ORIGIN_Z, COLS, ROWS, TILE_SIZE, gridToWorld, worldToGrid, getTileType } = global.WarehouseWorld;
     const { scene, world, models, dom, uiState, hooks } = ctx;
-    const { dockDoors, sideRollupDoor, doorZ, doorWidth, SIDE_DOOR_DURATION, interactibles } = world;
+    const { dockDoors, sideRollupDoor, salesFloorDoorAnchor, doorZ, doorWidth, SIDE_DOOR_DURATION, interactibles } = world;
     const {
       pallets,
       createPallet3D,
       removePallet3D,
       createElectricJackWorld,
+      createManualHandJack3D,
+      resolveMerchandiserIdentity,
       syncDeliveryBoxesVisuals,
       bindDeliveryBoxesToBayPallets,
       createHandCart3D,
       createCreditTote3D,
       createHumanoidDriver3D
     } = models;
+
+    const SF_DOOR = salesFloorDoorAnchor || {
+      x: Number.isFinite(ORIGIN_X) ? ORIGIN_X : -13.2,
+      z: 9.60,
+      approachX: (Number.isFinite(ORIGIN_X) ? ORIGIN_X : -13.2) + 2.40,
+      stopX: (Number.isFinite(ORIGIN_X) ? ORIGIN_X : -13.2) + 1.75,
+      palletStopX: (Number.isFinite(ORIGIN_X) ? ORIGIN_X : -13.2) + 2.25,
+      jackStopX: (Number.isFinite(ORIGIN_X) ? ORIGIN_X : -13.2) + 1.55,
+      reenterX: (Number.isFinite(ORIGIN_X) ? ORIGIN_X : -13.2) + 2.15
+    };
+    const FLOOR_STOCK_DELAY_SD = 4.5;
+    const FLOOR_STOCK_DELAY_MERCH = 5.0;
+    const MERCH_JACK_DIST = 0.80;
+    const MERCH_PALLET_DIST = 1.50;
+    const MERCH_ALIGN_DIST = 2.15;
+    const RACK_DROP_TARGETS = {
+      dry_steel: { rackId: 'dry_steel', label: 'Dry Steel', isColdRoom: false, approachX: -2.40, approachZ: 11.40, faceYaw: 0 },
+      claims_steel: { rackId: 'claims_steel', label: 'Claims Steel', isColdRoom: false, approachX: 8.60, approachZ: 11.40, faceYaw: 0 },
+      cooler_steel: { rackId: 'cooler_steel', label: 'Cooler Steel', isColdRoom: true, doorX: 2.40, outsideZ: 15.2, insideZ: 20.4, dropX: 3.35, dropZ: 21.8, faceYaw: Math.PI / 2 },
+      freezer_steel: { rackId: 'freezer_steel', label: 'Freezer Steel', isColdRoom: true, doorX: -7.20, outsideZ: 15.2, insideZ: 20.4, dropX: -7.85, dropZ: 21.8, faceYaw: -Math.PI / 2 }
+    };
     const {
       container,
       deliveryHudTitle,
@@ -551,12 +576,19 @@
       const selfSessions = DeliverySystem && Array.isArray(DeliverySystem.sessions) ? DeliverySystem.sessions : [];
       for (let i = 0; i < selfSessions.length; i++) {
         const s = selfSessions[i];
-        if (!s || s === session || !s.driver || !s.driver.mesh) continue;
+        if (!s || s === session || s._hiddenInSalesFloor || !s.driver || !s.driver.mesh || s.driver.mesh.visible === false) continue;
         if (session.state === 'LEAVING' && s.state === 'OUTSIDE_WAITING') continue;
         otherDrivers.push({ x: s.driver.mesh.position.x, z: s.driver.mesh.position.z, r: 0.48 });
       }
+      const merchSessions = DeliverySystem && Array.isArray(DeliverySystem.merchandiserSessions) ? DeliverySystem.merchandiserSessions : [];
+      for (let i = 0; i < merchSessions.length; i++) {
+        const ms = merchSessions[i];
+        if (!ms || ms === session || ms._hiddenInSalesFloor || !ms.actor || !ms.actor.mesh || ms.actor.mesh.visible === false) continue;
+        otherDrivers.push({ x: ms.actor.mesh.position.x, z: ms.actor.mesh.position.z, r: 0.48 });
+      }
+      const activeHitched = excludeTargetPallet || session.vendorHitchedPallet || session.hitchedPallet || playerExcluded;
       const obstacles = npcAvoidance.collectObstacles({
-        excludePallet: excludeTargetPallet || session.vendorHitchedPallet || playerExcluded,
+        excludePallet: activeHitched,
         otherDrivers,
         playerPos: (playerObj && playerObj.position && playerObj.position.x <= (-ORIGIN_X - 0.1)) ? playerObj.position : null
       });
@@ -636,6 +668,287 @@
         prev = { x: target.x, z: target.z };
       });
       return out;
+    }
+
+    function makeDoorAlignWp(x, z) {
+      const wp = new THREE.Vector3(x, 0, z);
+      wp.isDoorAlign = true;
+      return wp;
+    }
+
+    function isNearColdDoorwayCorridor(pos) {
+      if (!pos) return false;
+      const px = Number(pos.x) || 0;
+      const pz = Number(pos.z) || 0;
+      return pz >= 14.9 && pz <= 20.7 && (Math.abs(px - 2.40) <= 1.35 || Math.abs(px - (-7.20)) <= 1.35);
+    }
+
+    function appendColdRoomExitWaypoints(curPos, outList) {
+      if (!curPos || Number(curPos.z) <= 17.8) return curPos;
+      const doorX = Number(curPos.x) < -1.0 ? -7.20 : 2.40;
+      const p1 = makeDoorAlignWp(doorX, 20.4);
+      const p2 = makeDoorAlignWp(doorX, 15.2);
+      outList.push(p1, p2);
+      return p2;
+    }
+
+    function buildWaypointsToRack(curPos, rackId) {
+      const target = RACK_DROP_TARGETS[rackId] || RACK_DROP_TARGETS.dry_steel;
+      const raw = [];
+      let start = curPos ? { x: Number(curPos.x) || 0, z: Number(curPos.z) || 0 } : { x: 0, z: 9.6 };
+      if (start.z > 17.8) {
+        const sameColdDoor = target.isColdRoom && ((target.doorX < 0 && start.x < -1.0) || (target.doorX > 0 && start.x >= -1.0));
+        if (!sameColdDoor) {
+          const exitPt = appendColdRoomExitWaypoints(start, raw);
+          start = { x: exitPt.x, z: exitPt.z };
+        }
+      }
+      if (target.isColdRoom) {
+        if (start.z <= 17.8) {
+          const dockSafe = buildDeskSafeWaypoints(start, [makeDoorAlignWp(target.doorX, target.outsideZ)]);
+          dockSafe.forEach((wp) => raw.push(wp));
+          raw.push(makeDoorAlignWp(target.doorX, target.insideZ));
+        }
+        raw.push(new THREE.Vector3(target.dropX, 0, target.dropZ));
+        return raw;
+      }
+      return raw.concat(buildDeskSafeWaypoints(start, [new THREE.Vector3(target.approachX, 0, target.approachZ)]));
+    }
+
+    function buildWaypointsFromActorToDest(curPos, destVec) {
+      const prefix = [];
+      let start = curPos ? { x: Number(curPos.x) || 0, z: Number(curPos.z) || 0 } : { x: 0, z: 9.6 };
+      if (start.z > 17.8) {
+        const exitPt = appendColdRoomExitWaypoints(start, prefix);
+        start = { x: exitPt.x, z: exitPt.z };
+      }
+      return prefix.concat(buildDeskSafeWaypoints(start, [destVec]));
+    }
+
+    function rotateYawTowards(curYaw, targetYaw, maxDelta) {
+      let diff = targetYaw - curYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      if (Math.abs(diff) <= maxDelta) return targetYaw;
+      return curYaw + Math.sign(diff) * maxDelta;
+    }
+
+    function pickPalletApproachPose(pal, actorPos, obstacles) {
+      const px = pal && pal.position ? Number(pal.position.x) : 0;
+      const pz = pal && pal.position ? Number(pal.position.z) : 0;
+      const dirs = [
+        { dx: 0, dz: -1 },
+        { dx: -1, dz: 0 },
+        { dx: 1, dz: 0 },
+        { dx: 0, dz: 1 }
+      ];
+      let best = null;
+      dirs.forEach((d) => {
+        const alignX = px + d.dx * MERCH_ALIGN_DIST;
+        const alignZ = pz + d.dz * MERCH_ALIGN_DIST;
+        const hitchX = px + d.dx * MERCH_PALLET_DIST;
+        const hitchZ = pz + d.dz * MERCH_PALLET_DIST;
+        const alignHit = npcAvoidance.pointBlocked(alignX, alignZ, 0.48, obstacles, { ignoreStatic: false });
+        if (alignHit.hit && !alignHit.hitPlayer) return;
+        const hitchHit = npcAvoidance.pointBlocked(hitchX, hitchZ, 0.44, obstacles, { ignoreStatic: false });
+        if (hitchHit.hit && !hitchHit.hitPlayer) return;
+        const dist = actorPos ? Math.hypot(alignX - actorPos.x, alignZ - actorPos.z) : 0;
+        if (!best || dist < best.dist) {
+          best = {
+            dx: d.dx,
+            dz: d.dz,
+            align: { x: alignX, z: alignZ },
+            hitch: { x: hitchX, z: hitchZ },
+            yaw: Math.atan2(-d.dx, -d.dz),
+            dist
+          };
+        }
+      });
+      if (best) return best;
+      return {
+        dx: 0,
+        dz: -1,
+        align: { x: px, z: Math.max(1.8, pz - MERCH_ALIGN_DIST) },
+        hitch: { x: px, z: Math.max(1.8, pz - MERCH_PALLET_DIST) },
+        yaw: 0,
+        dist: 0
+      };
+    }
+
+    function setInteractibleAttached(interactibleObj, attach) {
+      if (!interactibleObj) return;
+      const idx = interactibles.indexOf(interactibleObj);
+      if (attach && idx === -1) interactibles.push(interactibleObj);
+      if (!attach && idx !== -1) interactibles.splice(idx, 1);
+    }
+
+    function getFallbackMerchandiserIdentity(seedKey) {
+      if (typeof resolveMerchandiserIdentity === 'function') {
+        return resolveMerchandiserIdentity(seedKey);
+      }
+      const pool = ['Andre Jenkins', 'Brianna Walsh', 'Owen Callahan', 'Camila Ortiz'];
+      const idx = Math.abs(String(seedKey || '').split('').reduce((a, ch) => a + ch.charCodeAt(0), 0)) % pool.length;
+      const name = pool[idx];
+      return { name: name, gender: (name.startsWith('Brianna') || name.startsWith('Camila')) ? 'f' : 'm' };
+    }
+
+    function convertPlanToStops(plan) {
+      if (!plan || !plan.specsByRack) return [];
+      const order = ['dry_steel', 'claims_steel', 'cooler_steel', 'freezer_steel'];
+      const stops = [];
+      order.forEach((rk) => {
+        const list = plan.specsByRack[rk];
+        if (Array.isArray(list) && list.length > 0) {
+          stops.push({ rackId: rk, cases: list.slice() });
+        }
+      });
+      Object.keys(plan.specsByRack).forEach((rk) => {
+        if (order.indexOf(rk) === -1 && Array.isArray(plan.specsByRack[rk]) && plan.specsByRack[rk].length > 0) {
+          stops.push({ rackId: rk, cases: plan.specsByRack[rk].slice() });
+        }
+      });
+      return stops;
+    }
+
+    function isOverageBox(b) {
+      return Boolean(b && (b.overageFlagged || b.flaggedOverage));
+    }
+
+    function collectKeptOverageBoxSpecs(delivery) {
+      const list = (delivery && Array.isArray(delivery.physicalBoxes)) ? delivery.physicalBoxes : [];
+      const out = [];
+      list.forEach((b, idx) => {
+        if (!isOverageBox(b)) return;
+        out.push({
+          boxId: b.boxId || `${delivery.id || 'sd'}_ovkeep_${idx}`,
+          code: b.code,
+          name: b.name,
+          deptNo: b.deptNo || (delivery ? delivery.deptNo : ''),
+          vendorNo: b.vendorNo || (delivery ? delivery.vendorNo : ''),
+          vendorName: b.vendorName || (delivery ? (delivery.carrier || delivery.vendorName || '') : ''),
+          type: b.type || 'ambient',
+          size: b.size,
+          unitsPerCase: b.unitsPerCase,
+          notScannable: Boolean(b.notScannable),
+          scanned: false,
+          overageFlagged: false,
+          isOverageKeep: true
+        });
+      });
+      return out;
+    }
+
+    function stripOverageBoxesFromTruckPallets(delivery) {
+      if (!delivery) return 0;
+      let removedCount = 0;
+      const overageIds = new Set();
+      (Array.isArray(delivery.physicalBoxes) ? delivery.physicalBoxes : []).forEach((b) => {
+        if (isOverageBox(b) && b.boxId) overageIds.add(b.boxId);
+      });
+      const isBoxOver = (b) => isOverageBox(b) || Boolean(b && b.boxId && overageIds.has(b.boxId));
+      const targetPallets = pallets.filter((p) =>
+        p && p.data && !p.data.isOverstockPallet &&
+        (p.data.deliveryId ? p.data.deliveryId === delivery.id : (delivery.dockBay && p.data.truck === delivery.dockBay))
+      );
+      targetPallets.forEach((p) => {
+        const boxes = Array.isArray(p.data.physicalBoxes) ? p.data.physicalBoxes : [];
+        const kept = boxes.filter((b) => !isBoxOver(b));
+        const delta = boxes.length - kept.length;
+        if (delta > 0) {
+          removedCount += delta;
+          if (kept.length === 0) {
+            removePallet3D(p);
+          } else if (typeof p.rebuildCargo === 'function') {
+            p.rebuildCargo(kept);
+          } else {
+            p.data.physicalBoxes = kept;
+          }
+        }
+      });
+      if (Array.isArray(delivery.physicalBoxes)) {
+        const before = delivery.physicalBoxes.length;
+        delivery.physicalBoxes = delivery.physicalBoxes.filter((b) => !isBoxOver(b));
+        if (removedCount === 0) {
+          removedCount = Math.max(0, before - delivery.physicalBoxes.length);
+        }
+      }
+      return removedCount;
+    }
+
+    function flattenStopCases(stops, fromIdx) {
+      const out = [];
+      for (let i = Math.max(0, Number(fromIdx) || 0); i < (stops ? stops.length : 0); i++) {
+        if (stops[i] && Array.isArray(stops[i].cases)) {
+          out.push(...stops[i].cases);
+        }
+      }
+      return out;
+    }
+
+    function countNonOveragePalletCases(pal) {
+      if (!pal || !pal.data || !Array.isArray(pal.data.physicalBoxes)) return 0;
+      let n = 0;
+      for (let i = 0; i < pal.data.physicalBoxes.length; i++) {
+        if (!isOverageBox(pal.data.physicalBoxes[i])) n++;
+      }
+      return n;
+    }
+
+    function getRackDisplayLabel(rackId) {
+      if (rackId && RACK_DROP_TARGETS[rackId] && RACK_DROP_TARGETS[rackId].label) {
+        return RACK_DROP_TARGETS[rackId].label;
+      }
+      if (rackId === 'cooler_steel') return 'Cooler Steel';
+      if (rackId === 'freezer_steel') return 'Freezer Steel';
+      if (rackId === 'claims_steel') return 'Claims Steel';
+      return 'Dry Steel';
+    }
+
+    function buildMerchandiserInfotipState(ms) {
+      if (!ms || !ms.delivery) return null;
+      const d = ms.delivery;
+      const st = String(ms.state || 'MERCH_WALK_TO_PALLET');
+      const isReturningOverstock = (st === 'MERCH_RETURN_TO_BIN' || st === 'MERCH_DROPPING_AT_BIN');
+      const activePal = ms.hitchedPallet || ms.targetPallet || null;
+      const queuedPallets = pallets.filter((p) =>
+        p && p.data && !p.data.isOverstockPallet && !p.isHitched && p !== activePal &&
+        (p.data.deliveryId ? p.data.deliveryId === d.id : (d.dockBay && p.data.truck === d.dockBay))
+      );
+      let queuedCases = 0;
+      for (let i = 0; i < queuedPallets.length; i++) {
+        queuedCases += countNonOveragePalletCases(queuedPallets[i]);
+      }
+      const activeCases = (!isReturningOverstock && activePal && !activePal.data?.isOverstockPallet && !activePal.data?.isTransitOverstock)
+        ? countNonOveragePalletCases(activePal)
+        : 0;
+      const casesToStock = activeCases + queuedCases;
+      const palletsRemaining = (activeCases > 0 ? 1 : 0) + queuedPallets.length;
+
+      const stops = Array.isArray(ms._overstockStops) ? ms._overstockStops : [];
+      const stopIdx = Math.max(0, Number(ms._overstockStopIdx) || 0);
+      const curStop = stops[stopIdx] || null;
+      const carryingOverstockCount = isReturningOverstock ? flattenStopCases(stops, stopIdx).length : 0;
+      const currentStopCases = (isReturningOverstock && curStop && Array.isArray(curStop.cases)) ? curStop.cases.length : 0;
+      const targetRackId = (isReturningOverstock && curStop) ? curStop.rackId : null;
+      const targetRackLabel = targetRackId ? getRackDisplayLabel(targetRackId) : null;
+
+      return {
+        name: ms.name || 'Merchandiser',
+        carrier: d.carrier || d.vendor || 'DSD Vendor',
+        vendorNo: d.vendorNo || '',
+        dockBay: d.dockBay || 0,
+        state: st,
+        isReturningOverstock,
+        casesToStock,
+        activeCases,
+        queuedCases,
+        palletsRemaining,
+        carryingOverstockCount,
+        currentStopCases,
+        targetRackId,
+        targetRackLabel,
+        totalOverstockDropped: Number(ms._totalOverstockDropped) || 0
+      };
     }
 
     uiState.currentInvoiceTab = 'invoice';
@@ -905,6 +1218,7 @@
         uiState.overageDeliveryId = null;
         const pillEl = document.getElementById('overage-mode-pill');
         if (pillEl) pillEl.style.display = 'none';
+        if (currentOpenedInvoiceDelivery) syncDeliveryBoxesVisuals(currentOpenedInvoiceDelivery);
       }
       invoiceModal.classList.remove('active');
       container.classList.remove('invoice-open');
@@ -1268,6 +1582,7 @@
           : msg;
       }
       if (pillEl) pillEl.style.display = 'flex';
+      syncDeliveryBoxesVisuals(d);
       hooks.updateLockHintDisplay();
       hooks.showNotification(`[[ico:flag]] Overage Mode active: click any excess case on ${d.carrier}'s cart/pallet to flag it.`);
     }
@@ -1277,6 +1592,10 @@
       uiState.overageDeliveryId = null;
       const pillEl = document.getElementById('overage-mode-pill');
       if (pillEl) pillEl.style.display = 'none';
+      if (prevId) {
+        const sPrev = DeliverySystem.getSessionForDelivery(prevId);
+        if (sPrev && sPrev.delivery) syncDeliveryBoxesVisuals(sPrev.delivery);
+      }
       hooks.updateLockHintDisplay();
       SoundSystem.playButtonClick();
       if (reopenClipboard && prevId) {
@@ -1488,6 +1807,9 @@
 
     function getDeliveryStageLabel(d, session) {
       const st = session ? session.state : '';
+      if (st === 'SD_WALK_TO_SALES_FLOOR' || st === 'SD_STOCKING_SALES_FLOOR' || st === 'SD_WALK_TO_BIN_DROP' || st === 'SD_DROPPING_AT_BIN') {
+        return 'STOCKING';
+      }
       if (st === 'WALKING_TO_EXIT' || st === 'WAITING_EXIT' || st === 'LEAVING') {
         return 'WAIT TO LEAVE';
       }
@@ -1673,48 +1995,48 @@
       const nextListHtml = !visible.length
         ? '<div class="pd-row" style="justify-content:center; color:#86efac;">No pending deliveries</div>'
         : visible.map((d) => {
-        const etaMins = (d.etaHour || 6) * 60 + (d.etaMinute || 0);
-        const session = (typeof DeliverySystem !== 'undefined' && DeliverySystem && typeof DeliverySystem.getSessionForDelivery === 'function')
-          ? DeliverySystem.getSessionForDelivery(d.id)
-          : null;
-        const isWh = d.type === 'warehouse';
-        const isWhActive = Boolean(isWh && (d.status === 'ARRIVED' || d.status === 'UNLOADING'));
-        const isSessionActive = Boolean(session && session.state !== 'FINISHED');
-        const isActive = isWhActive || isSessionActive;
-        const isWaitingOutside = Boolean(session && session.state === 'OUTSIDE_WAITING');
-        const diff = etaMins - nowMins;
+          const etaMins = (d.etaHour || 6) * 60 + (d.etaMinute || 0);
+          const session = (typeof DeliverySystem !== 'undefined' && DeliverySystem && typeof DeliverySystem.getSessionForDelivery === 'function')
+            ? DeliverySystem.getSessionForDelivery(d.id)
+            : null;
+          const isWh = d.type === 'warehouse';
+          const isWhActive = Boolean(isWh && (d.status === 'ARRIVED' || d.status === 'UNLOADING'));
+          const isSessionActive = Boolean(session && session.state !== 'FINISHED');
+          const isActive = isWhActive || isSessionActive;
+          const isWaitingOutside = Boolean(session && session.state === 'OUTSIDE_WAITING');
+          const diff = etaMins - nowMins;
 
-        let rowClass = 'pd-row';
-        if (isWaitingOutside && nowMins > etaMins + 15) {
-          rowClass += ' overdue';
-        } else if (isActive) {
-          rowClass += ' arrived';
-        } else if (nowMins > etaMins + 15) {
-          rowClass += ' overdue';
-        } else if (diff <= 10) {
-          rowClass += ' due-soon';
-        }
+          let rowClass = 'pd-row';
+          if (isWaitingOutside && nowMins > etaMins + 15) {
+            rowClass += ' overdue';
+          } else if (isActive) {
+            rowClass += ' arrived';
+          } else if (nowMins > etaMins + 15) {
+            rowClass += ' overdue';
+          } else if (diff <= 10) {
+            rowClass += ' due-soon';
+          }
 
-        const doorTag = resolveDeliveryDoorTag(d, session, isActive);
+          const doorTag = resolveDeliveryDoorTag(d, session, isActive);
 
-        let etaLabel = d.etaText || '6:00 AM';
-        if (isWaitingOutside) {
-          etaLabel = 'AT DOOR';
-        } else if (isWhActive) {
-          etaLabel = `${d.stagedCount || 0}/${d.totalPallets || 0}`;
-        } else if (isSessionActive) {
-          etaLabel = 'HERE';
-        } else if (d.queuedAtGate || nowMins >= etaMins) {
-          etaLabel = 'QUEUED';
-        }
+          let etaLabel = d.etaText || '6:00 AM';
+          if (isWaitingOutside) {
+            etaLabel = 'AT DOOR';
+          } else if (isWhActive) {
+            etaLabel = `${d.stagedCount || 0}/${d.totalPallets || 0}`;
+          } else if (isSessionActive) {
+            etaLabel = 'HERE';
+          } else if (d.queuedAtGate || nowMins >= etaMins) {
+            etaLabel = 'QUEUED';
+          }
 
-        return `<div class="${rowClass}" title="${d.driverName} — ${d.carrier} (${d.etaText || ''})">` +
-          `<span class="pd-eta">${etaLabel}</span>` +
-          `<span class="pd-icon">${getDeliveryTypeSvg(d.type)}</span>` +
-          `<span class="pd-supplier">${d.carrier}</span>` +
-          `<span class="pd-door">${doorTag}</span>` +
-          `</div>`;
-      }).join('');
+          return `<div class="${rowClass}" title="${d.driverName} — ${d.carrier} (${d.etaText || ''})">` +
+            `<span class="pd-eta">${etaLabel}</span>` +
+            `<span class="pd-icon">${getDeliveryTypeSvg(d.type)}</span>` +
+            `<span class="pd-supplier">${d.carrier}</span>` +
+            `<span class="pd-door">${doorTag}</span>` +
+            `</div>`;
+        }).join('');
       if (pdRenderCache.listHtml !== nextListHtml) {
         pdRenderCache.listHtml = nextListHtml;
         pendingDeliveriesList.innerHTML = nextListHtml;
@@ -1766,6 +2088,7 @@
 
     const DeliverySystem = {
       sessions: [],
+      merchandiserSessions: [],
       focusedDeliveryId: null,
       selectedWaitingIds: new Set(),
 
@@ -2016,15 +2339,110 @@
           if (s.cart) scene.remove(s.cart.mesh);
           if (s.creditTote) scene.remove(s.creditTote.mesh);
           if (s.vendorJack) scene.remove(s.vendorJack);
-          if (s.interactible) {
-            const idx = interactibles.indexOf(s.interactible);
-            if (idx !== -1) interactibles.splice(idx, 1);
-          }
+          setInteractibleAttached(s.interactible, false);
         });
         this.sessions = [];
+        this.merchandiserSessions.slice().forEach((ms) => {
+          if (ms.actor) scene.remove(ms.actor.mesh);
+          if (ms.handJack) scene.remove(ms.handJack);
+          if (ms.hitchedPallet && ms.hitchedPallet.data && ms.hitchedPallet.data.isTransitOverstock) {
+            removePallet3D(ms.hitchedPallet);
+          } else if (ms.hitchedPallet) {
+            ms.hitchedPallet.isHitched = false;
+          }
+          setInteractibleAttached(ms.interactible, false);
+        });
+        this.merchandiserSessions = [];
         this.focusedDeliveryId = null;
         this.selectedWaitingIds.clear();
         closeDoorQueueModal();
+      },
+
+      getActiveActorDoorPositions: function () {
+        const pts = [];
+        const addLeadPoint = (mesh, leadDist) => {
+          if (!mesh || !mesh.position) return;
+          const yaw = (mesh.rotation && Number.isFinite(mesh.rotation.y)) ? mesh.rotation.y : 0;
+          const dx = Math.sin(yaw) * leadDist;
+          const dz = Math.cos(yaw) * leadDist;
+          pts.push({ x: mesh.position.x, z: mesh.position.z });
+          pts.push({ x: mesh.position.x + dx, z: mesh.position.z + dz });
+        };
+        (this.sessions || []).forEach((s) => {
+          if (!s || s._hiddenInSalesFloor || !s.driver || !s.driver.mesh || s.driver.mesh.visible === false) return;
+          addLeadPoint(s.driver.mesh, 1.05);
+          if (s.cart && s.cart.mesh && s.cart.mesh.visible !== false) {
+            pts.push({ x: s.cart.mesh.position.x, z: s.cart.mesh.position.z });
+          }
+        });
+        (this.merchandiserSessions || []).forEach((ms) => {
+          if (!ms || ms._hiddenInSalesFloor || !ms.actor || !ms.actor.mesh || ms.actor.mesh.visible === false) return;
+          addLeadPoint(ms.actor.mesh, ms.hitchedPallet ? 1.75 : 1.15);
+          if (ms.hitchedPallet && ms.hitchedPallet.mesh && ms.hitchedPallet.mesh.visible !== false) {
+            pts.push({ x: ms.hitchedPallet.mesh.position.x, z: ms.hitchedPallet.mesh.position.z });
+          }
+        });
+        return pts;
+      },
+
+      getMerchandiserInfo: function (ms) {
+        return buildMerchandiserInfotipState(ms);
+      },
+
+      settlePendingOverstockOnShiftEnd: function () {
+        // Settle any finalized side-door vendor still behind sales floor doors / walking to bins
+        (this.sessions || []).forEach((s) => {
+          if (!s || !s.delivery || s.delivery.type !== 'sidedoor' || s.delivery.refused) return;
+          if (!s.delivery.completed && !s.delivery.isFinalized) return;
+          if (Array.isArray(s._overstockStops) && s._overstockStopIdx < s._overstockStops.length) {
+            for (let i = Math.max(0, Number(s._overstockStopIdx) || 0); i < s._overstockStops.length; i++) {
+              const st = s._overstockStops[i];
+              if (st && st.cases && st.cases.length && global.BackstockRacks && typeof global.BackstockRacks.dropOverstockCaseBatch === 'function') {
+                global.BackstockRacks.dropOverstockCaseBatch(st.rackId, st.cases, s.delivery, { silentSound: true });
+              }
+            }
+            s._overstockStopIdx = s._overstockStops.length;
+          } else if (!s.delivery.backstockSpawned && global.BackstockRacks && typeof global.BackstockRacks.spawnOverstockFromDelivery === 'function') {
+            global.BackstockRacks.spawnOverstockFromDelivery(s.delivery);
+          }
+        });
+
+        // Settle any in-progress Merchandiser pallets on shift end
+        (this.merchandiserSessions || []).slice().forEach((ms) => {
+          if (!ms || !ms.delivery) return;
+          const d = ms.delivery;
+          if (Array.isArray(ms._overstockStops) && ms._overstockStopIdx < ms._overstockStops.length) {
+            for (let i = Math.max(0, Number(ms._overstockStopIdx) || 0); i < ms._overstockStops.length; i++) {
+              const st = ms._overstockStops[i];
+              if (st && st.cases && st.cases.length && global.BackstockRacks && typeof global.BackstockRacks.dropOverstockCaseBatch === 'function') {
+                global.BackstockRacks.dropOverstockCaseBatch(st.rackId, st.cases, d, { silentSound: true });
+              }
+            }
+            ms._overstockStopIdx = ms._overstockStops.length;
+          }
+          const remainingPallets = pallets.filter((p) =>
+            p && p.data && !p.data.isOverstockPallet &&
+            (p.data.deliveryId ? p.data.deliveryId === d.id : (d.dockBay && p.data.truck === d.dockBay))
+          );
+          remainingPallets.forEach((p) => {
+            if (ms.state === 'MERCH_STOCKING_FLOOR' && p === ms.hitchedPallet && ms._activePalletRolled) {
+              removePallet3D(p);
+              return;
+            }
+            const pCases = (p.data && Array.isArray(p.data.physicalBoxes) && p.data.physicalBoxes.length > 0)
+              ? p.data.physicalBoxes
+              : [];
+            if (pCases.length > 0 && global.BackstockRacks && typeof global.BackstockRacks.planOverstockForCases === 'function') {
+              const pl = global.BackstockRacks.planOverstockForCases(pCases, d);
+              Object.keys(pl.specsByRack || {}).forEach((rk) => {
+                global.BackstockRacks.dropOverstockCaseBatch(rk, pl.specsByRack[rk], d, { silentSound: true });
+              });
+            }
+            removePallet3D(p);
+          });
+          d.backstockSpawned = true;
+          this.despawnMerchandiser(ms, true);
+        });
       },
 
       tryStartNextScheduledVendor: function (snap) {
@@ -2039,8 +2457,8 @@
           if (!d || d.completed || d.refused || d.arrived) return;
           if (this.getSessionForDelivery(d.id)) return;
           const etaMins = (d.etaHour || 6) * 60 + (d.etaMinute || 0);
-        if (nowMins < etaMins) return;
-        this.arriveDeliveryNow(d);
+          if (nowMins < etaMins) return;
+          this.arriveDeliveryNow(d);
         });
         this.updateDeliveryHud();
       },
@@ -2080,9 +2498,9 @@
       forceArriveDelivery: function (deliveryOrId) {
         const d = typeof deliveryOrId === 'string'
           ? (DELIVERY_MANIFEST.find((item) => item && item.id === deliveryOrId) ||
-             ((window.WarehouseTrucks && typeof window.WarehouseTrucks.getScheduleRows === 'function')
-               ? window.WarehouseTrucks.getScheduleRows().find((item) => item && item.id === deliveryOrId)
-               : null))
+            ((window.WarehouseTrucks && typeof window.WarehouseTrucks.getScheduleRows === 'function')
+              ? window.WarehouseTrucks.getScheduleRows().find((item) => item && item.id === deliveryOrId)
+              : null))
           : deliveryOrId;
         if (!d) return false;
         if (d.type === 'warehouse') {
@@ -2182,6 +2600,12 @@
               return d.type === 'warehouse'
                 ? `[E] Sign Bill of Lading (${d.driverName} · Bay ${d.dockBay})`
                 : `[E] Review & Sign Receipt (${d.carrier})`;
+            }
+            if (session.state === 'SD_WALK_TO_SALES_FLOOR' || session.state === 'SD_STOCKING_SALES_FLOOR') {
+              return `${d.driverName} stocking sales floor (${d.carrier})`;
+            }
+            if (session.state === 'SD_WALK_TO_BIN_DROP' || session.state === 'SD_DROPPING_AT_BIN') {
+              return `${d.driverName} dropping overstock at backstock bin`;
             }
             if (session.state === 'WALKING_TO_EXIT' || session.state === 'WAITING_EXIT') {
               if (window.DSDReceipts && !window.DSDReceipts.areAllRequiredReceiptsHanded(d)) {
@@ -2445,11 +2869,17 @@
         const d = targetDelivery || this.activeDelivery;
         if (!d) return;
         const session = this.getSessionForDelivery(d.id);
+        if (uiState.overageDeliveryId === d.id) {
+          uiState.overageDeliveryId = null;
+          const pillEl = document.getElementById('overage-mode-pill');
+          if (pillEl) pillEl.style.display = 'none';
+        }
         if (window.DSDReceipts) window.DSDReceipts.resetScannerSession(null);
 
         if (d.type === 'sidedoor') {
           d.completed = true;
           d.isFinalized = true;
+          syncDeliveryBoxesVisuals(d);
           if (window.ShiftStats) window.ShiftStats.increment('vendorsProcessed', 1);
           const audit = (window.DSDReceipts && typeof window.DSDReceipts.auditCompletedDelivery === 'function')
             ? window.DSDReceipts.auditCompletedDelivery(d)
@@ -2462,7 +2892,7 @@
             SoundSystem.playSuccessChime();
             hooks.showNotification(`[[ico:checkCircle]] Side Door Delivery Accepted: ${d.carrier} (Receipt #${d.receiptNumber || 'DSD'})`);
           }
-          if (session) this.startSideDoorExit(session);
+          if (session) this.startSideDoorSalesFloorRun(session);
         } else if (d.type === 'warehouse') {
           if (window.WarehouseTrucks && typeof window.WarehouseTrucks.finalizeWarehouseTruck === 'function') {
             window.WarehouseTrucks.finalizeWarehouseTruck(d);
@@ -2476,6 +2906,7 @@
         } else if (d.type === 'vendor_truck') {
           d.completed = true;
           d.isFinalized = true;
+          syncDeliveryBoxesVisuals(d);
           this.removeVendorJack(session);
           if (window.ShiftStats) window.ShiftStats.increment('trucksProcessed', 1);
           const audit = (window.DSDReceipts && typeof window.DSDReceipts.auditCompletedDelivery === 'function')
@@ -2490,6 +2921,9 @@
             SoundSystem.playSuccessChime();
             hooks.showNotification(`[[ico:checkCircle]] Receipt Signed & Verified: ${d.carrier} (Receipt #${d.receiptNumber || 'DSD'})`);
           }
+          stripOverageBoxesFromTruckPallets(d);
+          syncDeliveryBoxesVisuals(d);
+          this.spawnMerchandiserForDelivery(d);
           if (session) this.startDriverExit(session);
         }
         if (window.DSDGame) window.DSDGame.updateHud();
@@ -2501,8 +2935,12 @@
         const session = this.getSessionForDelivery(d.id);
         d.refused = true;
         d.isFinalized = true;
+        syncDeliveryBoxesVisuals(d);
         if (d.type === 'vendor_truck' && window.WarehouseTrucks && d.dockBay) {
           this.removeVendorJack(session);
+          if (typeof window.WarehouseTrucks.clearDeliveryPallets === 'function') {
+            window.WarehouseTrucks.clearDeliveryPallets(d.id);
+          }
           window.WarehouseTrucks.clearVendorBayTrailer(d.dockBay);
         }
         if (window.DSDGame) window.DSDGame.updateHud();
@@ -2561,32 +2999,214 @@
         const curPos = session.driver && session.driver.mesh ? session.driver.mesh.position : null;
         if (sideRollupDoor.isOpen && sideRollupDoor.currentProgress >= 0.65 && receiptsReady) {
           session.state = 'LEAVING';
-          session.waypoints = buildDeskSafeWaypoints(curPos, [
-            new THREE.Vector3(12.2, 0, 8.4),
-            new THREE.Vector3(14.3, 0, 8.4)
-          ]);
+          session.waypoints = buildWaypointsFromActorToDest(curPos, new THREE.Vector3(12.2, 0, 8.4));
+          session.waypoints.push(new THREE.Vector3(14.3, 0, 8.4));
           session.currentWaypointIdx = 0;
         } else {
           const zSlot = (((session.insideSlotIdx !== undefined ? session.insideSlotIdx : session.slotIdx) || 0) % 3 - 1) * 0.50;
           const exitWaitX = session.cart ? 10.95 : 11.65;
           session.state = 'WALKING_TO_EXIT';
-          session.waypoints = buildDeskSafeWaypoints(curPos, [
-            new THREE.Vector3(exitWaitX, 0, 8.4 + zSlot)
-          ]);
+          session.waypoints = buildWaypointsFromActorToDest(curPos, new THREE.Vector3(exitWaitX, 0, 8.4 + zSlot));
           session.currentWaypointIdx = 0;
         }
         this.updateDeliveryHud();
       },
 
+      startSideDoorSalesFloorRun: function (session) {
+        if (!session || !session.delivery) return;
+        const d = session.delivery;
+        this.removeCreditTote(session);
+        const curPos = session.driver && session.driver.mesh ? session.driver.mesh.position : new THREE.Vector3(10.65, 0, 8.55);
+        session.state = 'SD_WALK_TO_SALES_FLOOR';
+        session._hiddenInSalesFloor = false;
+        session._overstockStops = [];
+        session._overstockStopIdx = 0;
+        session._keptOverageSpecs = collectKeptOverageBoxSpecs(d);
+        session._totalOverstockDropped = 0;
+        session._droppedRacks = [];
+        session.waypoints = buildDeskSafeWaypoints(curPos, [
+          new THREE.Vector3(SF_DOOR.approachX, 0, SF_DOOR.z),
+          new THREE.Vector3(SF_DOOR.stopX, 0, SF_DOOR.z)
+        ]);
+        session.currentWaypointIdx = 0;
+        hooks.showNotification(`[[ico:door]] ${d.driverName} (${d.carrier}) heading to sales floor to stock.`, 'status');
+        this.updateDeliveryHud();
+      },
+
       startSideDoorExit: function (session) {
         if (!session) return;
-        if (session.cart && session.cart.cargoGroup) {
+        if (session.cart && typeof session.cart.rebuildCargo === 'function') {
+          session.cart.rebuildCargo([]);
+        } else if (session.cart && session.cart.cargoGroup) {
           session.cart.mesh.remove(session.cart.cargoGroup);
           session.cart.cargoGroup = null;
           session.cart.boxes.length = 0;
         }
         this.removeCreditTote(session);
         this.beginPendingExit(session);
+      },
+
+      spawnMerchandiserForDelivery: function (d) {
+        if (!d || d.type !== 'vendor_truck' || d.refused) return null;
+        if (this.merchandiserSessions.some((ms) => ms && ms.delivery && ms.delivery.id === d.id)) {
+          return null;
+        }
+        const stagedPallets = pallets.filter((p) =>
+          p && p.data && !p.data.isOverstockPallet &&
+          (p.data.deliveryId ? p.data.deliveryId === d.id : (d.dockBay && p.data.truck === d.dockBay))
+        );
+        if (!stagedPallets.length) return null;
+
+        d._handledByMerchandiser = true;
+        const ident = getFallbackMerchandiserIdentity(d.id);
+        const startPos = new THREE.Vector3(SF_DOOR.reenterX, 0, SF_DOOR.z);
+        const actor = createHumanoidDriver3D({
+          variant: 'merchandiser',
+          name: ident.name,
+          gender: ident.gender,
+          initialPos: startPos,
+          initialYaw: Math.PI / 2
+        });
+        const handJack = typeof createManualHandJack3D === 'function'
+          ? createManualHandJack3D()
+          : (typeof createElectricJackWorld === 'function' ? createElectricJackWorld() : null);
+        if (handJack) {
+          if (typeof handJack.setOperatingMode === 'function') handJack.setOperatingMode(true);
+          if (typeof handJack.setLifted === 'function') handJack.setLifted(false);
+          if (!handJack.parent) scene.add(handJack);
+          handJack.position.set(startPos.x + MERCH_JACK_DIST, 0, startPos.z);
+          handJack.rotation.y = Math.PI / 2 + Math.PI;
+        }
+        if (actor && typeof actor.setOperatingJack === 'function') {
+          actor.setOperatingJack(true);
+        }
+
+        const ms = {
+          id: `merch_${d.id}`,
+          delivery: d,
+          name: ident.name,
+          gender: ident.gender,
+          actor: actor,
+          handJack: handJack,
+          interactible: null,
+          state: 'MERCH_WALK_TO_PALLET',
+          waypoints: [],
+          currentWaypointIdx: 0,
+          targetPallet: null,
+          hitchedPallet: null,
+          _hiddenInSalesFloor: false,
+          _stockTimer: 0,
+          _dropPauseTimer: 0,
+          _overstockStops: [],
+          _overstockStopIdx: 0,
+          _totalOverstockDropped: 0,
+          _droppedRacks: [],
+          _avoidBias: 1,
+          _blockedElapsed: 0,
+          _noProgressElapsed: 0,
+          _stallFlipped: false,
+          _activeDropRackId: null
+        };
+
+        ms.interactible = {
+          id: `merch_driver_${d.id}`,
+          type: 'merchandiser',
+          name: `${ident.name} (${d.carrier})`,
+          session: ms,
+          target: actor,
+          mesh: actor.hitbox,
+          get boxCenter() {
+            return new THREE.Vector3(actor.mesh.position.x, 0.95, actor.mesh.position.z);
+          },
+          boxSize: new THREE.Vector3(1.1, 1.9, 1.1),
+          getInfotipMeta: () => buildMerchandiserInfotipState(ms),
+          getPrompt: () => `${ident.name} (${d.carrier} Merchandiser)`,
+          interact: () => {}
+        };
+        setInteractibleAttached(ms.interactible, true);
+        if (actor && actor.hitbox && actor.hitbox.userData) {
+          actor.hitbox.userData.interactible = ms.interactible;
+        }
+
+        this.merchandiserSessions.push(ms);
+        hooks.showNotification(`[[ico:cart]] Merchandiser ${ident.name} (${d.carrier}) arrived for Bay ${d.dockBay} pallets.`, 'status');
+        this.assignNextMerchandiserPallet(ms);
+        return ms;
+      },
+
+      assignNextMerchandiserPallet: function (ms) {
+        if (!ms || !ms.delivery) return false;
+        const d = ms.delivery;
+        const candidates = pallets.filter((p) =>
+          p && p.data && !p.data.isOverstockPallet && !p.isHitched &&
+          (p.data.deliveryId ? p.data.deliveryId === d.id : (d.dockBay && p.data.truck === d.dockBay))
+        );
+        if (!candidates.length) {
+          ms.targetPallet = null;
+          ms.state = 'MERCH_EXIT_TO_SALES_FLOOR';
+          const curPos = ms.actor && ms.actor.mesh ? ms.actor.mesh.position : new THREE.Vector3(SF_DOOR.reenterX, 0, SF_DOOR.z);
+          const exitX = SF_DOOR.jackStopX !== undefined ? SF_DOOR.jackStopX : SF_DOOR.stopX;
+          ms.waypoints = buildWaypointsFromActorToDest(curPos, new THREE.Vector3(SF_DOOR.approachX, 0, SF_DOOR.z));
+          ms.waypoints.push(new THREE.Vector3(exitX, 0, SF_DOOR.z));
+          ms.currentWaypointIdx = 0;
+          return false;
+        }
+        const curPos = ms.actor && ms.actor.mesh ? ms.actor.mesh.position : new THREE.Vector3(SF_DOOR.reenterX, 0, SF_DOOR.z);
+        candidates.sort((a, b) =>
+          Math.hypot(a.position.x - curPos.x, a.position.z - curPos.z) -
+          Math.hypot(b.position.x - curPos.x, b.position.z - curPos.z)
+        );
+        const nextPallet = candidates[0];
+        const obs = collectSessionObstacles(ms, nextPallet);
+        const pose = pickPalletApproachPose(nextPallet, curPos, obs);
+        ms.targetPallet = nextPallet;
+        ms._approachPose = pose;
+        ms.state = 'MERCH_WALK_TO_PALLET';
+        ms.waypoints = buildWaypointsFromActorToDest(curPos, new THREE.Vector3(pose.align.x, 0, pose.align.z));
+        ms.currentWaypointIdx = 0;
+        return true;
+      },
+
+      syncMerchandiserProps: function (ms, yaw) {
+        if (!ms || !ms.actor || !ms.actor.mesh) return;
+        const pos = ms.actor.mesh.position;
+        const dirX = Math.sin(yaw);
+        const dirZ = Math.cos(yaw);
+        if (ms.handJack) {
+          ms.handJack.position.set(pos.x + dirX * MERCH_JACK_DIST, 0, pos.z + dirZ * MERCH_JACK_DIST);
+          ms.handJack.rotation.y = yaw + Math.PI;
+        }
+        if (ms.hitchedPallet) {
+          const px = pos.x + dirX * MERCH_PALLET_DIST;
+          const pz = pos.z + dirZ * MERCH_PALLET_DIST;
+          if (ms.hitchedPallet.position && ms.hitchedPallet.position.set) {
+            ms.hitchedPallet.position.set(px, 0.065, pz);
+          }
+          if (ms.hitchedPallet.mesh) {
+            ms.hitchedPallet.mesh.position.set(px, 0.065, pz);
+            ms.hitchedPallet.mesh.rotation.y = yaw;
+          }
+        }
+      },
+
+      despawnMerchandiser: function (ms, silent) {
+        if (!ms) return;
+        const d = ms.delivery;
+        if (!silent && d) {
+          d.backstockSpawned = true;
+          if (ms._totalOverstockDropped > 0 && ms._droppedRacks && ms._droppedRacks.length > 0) {
+            hooks.showNotification(
+              `[[ico:claim]] ${ms.name} (${d.carrier}) left ${ms._totalOverstockDropped} overstock case${ms._totalOverstockDropped !== 1 ? 's' : ''} at ${ms._droppedRacks.join(', ')}.`,
+              'high'
+            );
+          }
+          hooks.showNotification(`[[ico:checkCircle]] Merchandiser ${ms.name} (${d.carrier}) finished stocking.`, 'status');
+        }
+        if (ms.actor && ms.actor.mesh) scene.remove(ms.actor.mesh);
+        if (ms.handJack) scene.remove(ms.handJack);
+        setInteractibleAttached(ms.interactible, false);
+        const idx = this.merchandiserSessions.indexOf(ms);
+        if (idx !== -1) this.merchandiserSessions.splice(idx, 1);
       },
 
       getBackroomStagingSpot: function (bayId, dropIdx) {
@@ -2633,9 +3253,8 @@
         if (!session) return;
         const d = session.delivery;
         this.removeCreditTote(session);
-        if (d && d.type === 'vendor_truck' && window.WarehouseTrucks && typeof window.WarehouseTrucks.clearDeliveryPallets === 'function') {
+        if (d && d.type === 'vendor_truck') {
           this.removeVendorJack(session);
-          window.WarehouseTrucks.clearDeliveryPallets(d.id);
         }
         this.beginPendingExit(session);
       },
@@ -2647,17 +3266,20 @@
         if (session.cart) scene.remove(session.cart.mesh);
         this.removeCreditTote(session);
         this.removeVendorJack(session);
-        if (session.interactible) {
-          const idx = interactibles.indexOf(session.interactible);
-          if (idx !== -1) interactibles.splice(idx, 1);
-        }
+        setInteractibleAttached(session.interactible, false);
         const sIdx = this.sessions.indexOf(session);
         if (sIdx !== -1) this.sessions.splice(sIdx, 1);
         if (this.focusedDeliveryId === session.delivery.id) {
           this.focusedDeliveryId = this.sessions[0] ? this.sessions[0].delivery.id : null;
         }
 
-        if (finishedDelivery && global.BackstockRacks && typeof global.BackstockRacks.spawnOverstockFromDelivery === 'function') {
+        if (
+          finishedDelivery &&
+          !finishedDelivery.backstockPlanned &&
+          !finishedDelivery._handledByMerchandiser &&
+          global.BackstockRacks &&
+          typeof global.BackstockRacks.spawnOverstockFromDelivery === 'function'
+        ) {
           global.BackstockRacks.spawnOverstockFromDelivery(finishedDelivery);
         }
 
@@ -2737,10 +3359,89 @@
           return;
         }
 
+        if (session.state === 'SD_STOCKING_SALES_FLOOR') {
+          session._stockTimer = Math.max(0, (Number(session._stockTimer) || 0) - Math.max(0, dt || 0));
+          if (session._stockTimer <= 0) {
+            session._hiddenInSalesFloor = false;
+            if (session.driver && session.driver.mesh) {
+              session.driver.mesh.position.set(SF_DOOR.reenterX, 0, SF_DOOR.z);
+              session.driver.mesh.rotation.y = Math.PI / 2;
+              session.driver.mesh.visible = true;
+            }
+            if (session.cart && session.cart.mesh) {
+              session.cart.mesh.visible = true;
+              this.syncCartToDriverHands(session);
+            }
+            setInteractibleAttached(session.interactible, true);
+
+            const stops = session._overstockStops || [];
+            if (stops.length > 0) {
+              session._overstockStopIdx = 0;
+              const tot = session._totalOverstockPlanned || flattenStopCases(stops, 0).length;
+              hooks.showNotification(
+                `[[ico:box]] ${session.delivery.driverName} returning with ${tot} overstock case${tot !== 1 ? 's' : ''} for backstock.`,
+                'status'
+              );
+              session.state = 'SD_WALK_TO_BIN_DROP';
+              const curP = session.driver && session.driver.mesh ? session.driver.mesh.position : new THREE.Vector3(SF_DOOR.reenterX, 0, SF_DOOR.z);
+              session.waypoints = buildWaypointsToRack(curP, stops[0].rackId);
+              session.currentWaypointIdx = 0;
+            } else {
+              if (session.delivery) session.delivery.backstockSpawned = true;
+              this.beginPendingExit(session);
+            }
+            this.updateDeliveryHud();
+          }
+          return;
+        }
+
+        if (session.state === 'SD_DROPPING_AT_BIN') {
+          session.driver.updateAnimation(false, dt);
+          session._dropPauseTimer = Math.max(0, (Number(session._dropPauseTimer) || 0) - Math.max(0, dt || 0));
+          if (session._dropPauseTimer <= 0) {
+            const stops = session._overstockStops || [];
+            const idx = Number(session._overstockStopIdx) || 0;
+            const curStop = stops[idx];
+            if (curStop && global.BackstockRacks && typeof global.BackstockRacks.dropOverstockCaseBatch === 'function') {
+              const dropRes = global.BackstockRacks.dropOverstockCaseBatch(curStop.rackId, curStop.cases, session.delivery);
+              session._totalOverstockDropped = (session._totalOverstockDropped || 0) + (dropRes.droppedCount || 0);
+              if (dropRes.droppedCount > 0 && dropRes.rackName) {
+                if (!Array.isArray(session._droppedRacks)) session._droppedRacks = [];
+                if (session._droppedRacks.indexOf(dropRes.rackName) === -1) session._droppedRacks.push(dropRes.rackName);
+              }
+            }
+            const nextIdx = idx + 1;
+            session._overstockStopIdx = nextIdx;
+            if (session.cart && typeof session.cart.rebuildCargo === 'function') {
+              const keptOver = session._keptOverageSpecs || [];
+              session.cart.rebuildCargo(keptOver.concat(flattenStopCases(stops, nextIdx)));
+            }
+            const curP = session.driver && session.driver.mesh ? session.driver.mesh.position : new THREE.Vector3(0, 0, 12.15);
+            if (nextIdx < stops.length) {
+              session.state = 'SD_WALK_TO_BIN_DROP';
+              session.waypoints = buildWaypointsToRack(curP, stops[nextIdx].rackId);
+              session.currentWaypointIdx = 0;
+            } else {
+              if (session.delivery) session.delivery.backstockSpawned = true;
+              if (session._totalOverstockDropped > 0 && session._droppedRacks && session._droppedRacks.length > 0) {
+                hooks.showNotification(
+                  `[[ico:claim]] ${session.delivery.driverName} dropped ${session._totalOverstockDropped} overstock case${session._totalOverstockDropped !== 1 ? 's' : ''} at ${session._droppedRacks.join(', ')}.`,
+                  'high'
+                );
+              }
+              this.beginPendingExit(session);
+            }
+            this.updateDeliveryHud();
+          }
+          return;
+        }
+
         const isMovingState = (
           session.state === 'MOVING_TO_DOCK_STAND' || session.state === 'ENTERING' ||
           session.state === 'WALKING_TO_EXIT' || session.state === 'LEAVING' ||
           session.state === 'WAREHOUSE_RETURNING_FOR_SIGN' ||
+          session.state === 'SD_WALK_TO_SALES_FLOOR' ||
+          session.state === 'SD_WALK_TO_BIN_DROP' ||
           session.state === 'VENDOR_WALK_TO_BAY' ||
           session.state === 'VENDOR_GETTING_OWN_JACK' ||
           session.state === 'VENDOR_UNLOADING_DRIVE_IN' ||
@@ -2751,6 +3452,13 @@
 
         if (isMovingState && session.currentWaypointIdx < session.waypoints.length) {
           const drvPos = session.driver.mesh.position;
+          if (session.state === 'SD_WALK_TO_SALES_FLOOR' && Math.abs(drvPos.z - SF_DOOR.z) <= 0.70 && drvPos.x <= (SF_DOOR.stopX + 0.16)) {
+            session._blockedElapsed = 0;
+            session._noProgressElapsed = 0;
+            session.currentWaypointIdx = session.waypoints.length;
+            this.onSessionReachedPathEnd(session);
+            return;
+          }
           const needsDoorForEntry = session.state === 'ENTERING' && drvPos.x >= (sideRollupDoor.worldX - 0.9);
           const needsDoorForExit = session.state === 'LEAVING' && drvPos.x <= (sideRollupDoor.worldX + 0.9);
           if ((needsDoorForEntry || needsDoorForExit) && sideRollupDoor.currentProgress < 0.65) {
@@ -2792,11 +3500,18 @@
             }
           }
 
-          // Advance intermediate waypoints cleanly once cleared (or bypassed if obstructed), keeping dock-exit alignment
+          // Advance intermediate waypoints cleanly once cleared (or bypassed if obstructed), keeping dock-exit & cold-door alignment
           while (session.currentWaypointIdx < session.waypoints.length - 1) {
             const wp = session.waypoints[session.currentWaypointIdx];
             const dWp = Math.hypot(wp.x - curPos.x, wp.z - curPos.z);
             const stillClearingDockThreshold = curPos.z < (doorZ + 0.60) && wp.z > (curPos.z + 0.10);
+            if (wp.isDoorAlign) {
+              if (Math.abs(wp.x - curPos.x) <= 0.16 && Math.abs(wp.z - curPos.z) <= 0.22) {
+                session.currentWaypointIdx++;
+                continue;
+              }
+              break;
+            }
             if (!stillClearingDockThreshold && dWp <= 0.52) {
               session.currentWaypointIdx++;
               continue;
@@ -2856,6 +3571,11 @@
               (session.state === 'ENTERING' && curPos.x >= 9.6) ||
               (session.state === 'LEAVING' && curPos.x >= 9.6)
             );
+            const allowWestSalesDoor = Boolean(
+              session.state === 'SD_WALK_TO_SALES_FLOOR' &&
+              curPos.x <= (SF_DOOR.approachX + 0.8) &&
+              curPos.z >= 8.10 && curPos.z <= 11.10
+            );
             const rigRadius = session.vendorHitchedPallet ? 0.50 : (session.vendorHasJack || session.cart ? 0.48 : 0.40);
             const frontOffset = session.vendorHitchedPallet ? 1.88 : (session.vendorHasJack ? 0.92 : (session.cart ? 1.05 : 0));
             const frontRadius = session.vendorHitchedPallet ? 0.74 : (session.vendorHasJack || session.cart ? 0.44 : 0);
@@ -2870,6 +3590,7 @@
               avoidBias: session._avoidBias || 1,
               extendedScan: (session._blockedElapsed || 0) > 1.5 || (session._noProgressElapsed || 0) > 1.0,
               allowEastExit,
+              allowWestSalesDoor,
               ignoreStatic: curPos.z < doorZ - 0.1 || allowEastExit,
               obstacles
             });
@@ -3021,6 +3742,35 @@
               );
             }
           }
+          this.updateDeliveryHud();
+        } else if (session.state === 'SD_WALK_TO_SALES_FLOOR') {
+          session.state = 'SD_STOCKING_SALES_FLOOR';
+          session._hiddenInSalesFloor = true;
+          session._stockTimer = FLOOR_STOCK_DELAY_SD;
+          if (session.driver && session.driver.mesh) session.driver.mesh.visible = false;
+          if (session.cart && session.cart.mesh) session.cart.mesh.visible = false;
+          setInteractibleAttached(session.interactible, false);
+
+          const plan = (d && global.BackstockRacks && typeof global.BackstockRacks.planOverstockForDelivery === 'function')
+            ? global.BackstockRacks.planOverstockForDelivery(d)
+            : { totalCount: 0, allSpecs: [], specsByRack: {} };
+          session._overstockStops = convertPlanToStops(plan);
+          session._overstockStopIdx = 0;
+          session._totalOverstockPlanned = plan.totalCount || 0;
+          if (session.cart && typeof session.cart.rebuildCargo === 'function') {
+            const keptOver = session._keptOverageSpecs || [];
+            session.cart.rebuildCargo(keptOver.concat(plan.allSpecs || []));
+          }
+          this.updateDeliveryHud();
+        } else if (session.state === 'SD_WALK_TO_BIN_DROP') {
+          const curStop = (session._overstockStops || [])[Number(session._overstockStopIdx) || 0];
+          const targetMeta = curStop && RACK_DROP_TARGETS[curStop.rackId] ? RACK_DROP_TARGETS[curStop.rackId] : null;
+          if (targetMeta && session.driver && session.driver.mesh) {
+            session.driver.mesh.rotation.y = targetMeta.faceYaw;
+            this.syncCartToDriverHands(session);
+          }
+          session.state = 'SD_DROPPING_AT_BIN';
+          session._dropPauseTimer = 0.85;
           this.updateDeliveryHud();
         } else if (session.state === 'LEAVING') {
           this.onDespawnDriver(session);
@@ -3218,9 +3968,373 @@
         }
       },
 
+      updateMerchandiserSession: function (ms, dt) {
+        if (!ms || !ms.actor) return;
+        const d = ms.delivery;
+
+        if (ms.state === 'MERCH_STOCKING_FLOOR') {
+          ms._stockTimer = Math.max(0, (Number(ms._stockTimer) || 0) - Math.max(0, dt || 0));
+          if (ms._stockTimer <= 0) {
+            ms._hiddenInSalesFloor = false;
+            if (ms.actor && ms.actor.mesh) {
+              ms.actor.mesh.position.set(SF_DOOR.reenterX, 0, SF_DOOR.z);
+              ms.actor.mesh.rotation.y = Math.PI / 2;
+              ms.actor.mesh.visible = true;
+            }
+            if (ms.handJack) {
+              ms.handJack.visible = true;
+            }
+            setInteractibleAttached(ms.interactible, true);
+
+            const stops = ms._overstockStops || [];
+            const pal = ms.hitchedPallet;
+            if (stops.length > 0 && pal) {
+              ms._overstockStopIdx = 0;
+              if (typeof pal.rebuildCargo === 'function') {
+                pal.rebuildCargo(flattenStopCases(stops, 0));
+              }
+              if (pal.data) pal.data.isTransitOverstock = true;
+              if (pal.mesh) pal.mesh.visible = true;
+              this.syncMerchandiserProps(ms, Math.PI / 2);
+              if (ms.handJack && typeof ms.handJack.setLifted === 'function') ms.handJack.setLifted(true);
+              ms.state = 'MERCH_RETURN_TO_BIN';
+              ms.waypoints = buildWaypointsToRack(ms.actor.mesh.position, stops[0].rackId);
+              ms.currentWaypointIdx = 0;
+            } else {
+              if (pal) {
+                pal.isHitched = false;
+                removePallet3D(pal);
+                ms.hitchedPallet = null;
+              }
+              this.syncMerchandiserProps(ms, Math.PI / 2);
+              if (ms.handJack && typeof ms.handJack.setLifted === 'function') ms.handJack.setLifted(false);
+              this.assignNextMerchandiserPallet(ms);
+            }
+          }
+          return;
+        }
+
+        if (ms.state === 'MERCH_DROPPING_AT_BIN') {
+          ms.actor.updateAnimation(false, dt);
+          ms._dropPauseTimer = Math.max(0, (Number(ms._dropPauseTimer) || 0) - Math.max(0, dt || 0));
+          if (ms._dropPauseTimer <= 0) {
+            const stops = ms._overstockStops || [];
+            const idx = Number(ms._overstockStopIdx) || 0;
+            const curStop = stops[idx];
+            if (curStop && global.BackstockRacks && typeof global.BackstockRacks.dropOverstockCaseBatch === 'function') {
+              const dropRes = global.BackstockRacks.dropOverstockCaseBatch(curStop.rackId, curStop.cases, d);
+              ms._totalOverstockDropped = (ms._totalOverstockDropped || 0) + (dropRes.droppedCount || 0);
+              if (dropRes.droppedCount > 0 && dropRes.rackName) {
+                if (!Array.isArray(ms._droppedRacks)) ms._droppedRacks = [];
+                if (ms._droppedRacks.indexOf(dropRes.rackName) === -1) ms._droppedRacks.push(dropRes.rackName);
+              }
+            }
+            const nextIdx = idx + 1;
+            ms._overstockStopIdx = nextIdx;
+            const pal = ms.hitchedPallet;
+            if (nextIdx < stops.length && pal) {
+              if (typeof pal.rebuildCargo === 'function') {
+                pal.rebuildCargo(flattenStopCases(stops, nextIdx));
+              }
+              ms.state = 'MERCH_RETURN_TO_BIN';
+              ms.waypoints = buildWaypointsToRack(ms.actor.mesh.position, stops[nextIdx].rackId);
+              ms.currentWaypointIdx = 0;
+            } else {
+              if (pal) {
+                pal.isHitched = false;
+                removePallet3D(pal);
+                ms.hitchedPallet = null;
+              }
+              if (ms.handJack && typeof ms.handJack.setLifted === 'function') ms.handJack.setLifted(false);
+              SoundSystem.playHydraulicLower();
+              this.assignNextMerchandiserPallet(ms);
+            }
+          }
+          return;
+        }
+
+        if (ms.state === 'MERCH_INSERT_FORKS') {
+          const pal = ms.targetPallet;
+          const pose = ms._approachPose;
+          if (!pal || pallets.indexOf(pal) === -1 || pal.isHitched || !pose) {
+            this.assignNextMerchandiserPallet(ms);
+            return;
+          }
+          const curPos = ms.actor.mesh.position;
+          const hx = pal.position.x + pose.dx * MERCH_PALLET_DIST;
+          const hz = pal.position.z + pose.dz * MERCH_PALLET_DIST;
+          const dx = hx - curPos.x;
+          const dz = hz - curPos.z;
+          const dist = Math.hypot(dx, dz);
+          ms.actor.mesh.rotation.y = rotateYawTowards(ms.actor.mesh.rotation.y, pose.yaw, Math.max(0.05, dt * 8.0));
+          if (dist <= 0.04) {
+            curPos.x = hx;
+            curPos.z = hz;
+            ms.actor.mesh.rotation.y = pose.yaw;
+            this.syncMerchandiserProps(ms, pose.yaw);
+            ms.hitchedPallet = pal;
+            ms.targetPallet = null;
+            pal.isHitched = true;
+            if (pal.data) pal.data.status = 'IN_TRANSIT';
+            if (ms.handJack && typeof ms.handJack.setLifted === 'function') ms.handJack.setLifted(true);
+            SoundSystem.playHydraulicLift();
+            ms.state = 'MERCH_LIFTING_PALLET';
+            ms._liftTimer = 0.24;
+            return;
+          }
+          const step = Math.min(dist, 1.45 * Math.max(0.001, dt || 0.016));
+          curPos.x += (dx / dist) * step;
+          curPos.z += (dz / dist) * step;
+          ms.actor.updateAnimation(true, dt);
+          this.syncMerchandiserProps(ms, ms.actor.mesh.rotation.y);
+          return;
+        }
+
+        if (ms.state === 'MERCH_LIFTING_PALLET') {
+          ms.actor.updateAnimation(false, dt);
+          ms._liftTimer = Math.max(0, (Number(ms._liftTimer) || 0) - Math.max(0, dt || 0));
+          const progress = Math.min(1, 1 - (ms._liftTimer / 0.24));
+          if (ms.hitchedPallet && ms.hitchedPallet.mesh) {
+            ms.hitchedPallet.mesh.position.y = 0.065 * progress;
+          }
+          if (ms._liftTimer <= 0) {
+            const pose = ms._approachPose;
+            if (pose && pose.align) {
+              ms.state = 'MERCH_BACK_OUT';
+            } else {
+              ms.state = 'MERCH_PULL_TO_SALES_FLOOR';
+              const curPos = ms.actor.mesh.position;
+              const pullX = SF_DOOR.palletStopX !== undefined ? SF_DOOR.palletStopX : SF_DOOR.stopX;
+              const wps = buildWaypointsFromActorToDest(curPos, new THREE.Vector3(SF_DOOR.approachX, 0, SF_DOOR.z));
+              wps.push(new THREE.Vector3(pullX, 0, SF_DOOR.z));
+              ms.waypoints = wps;
+              ms.currentWaypointIdx = 0;
+            }
+          }
+          return;
+        }
+
+        if (ms.state === 'MERCH_BACK_OUT') {
+          const pose = ms._approachPose;
+          const curPos = ms.actor.mesh.position;
+          if (!pose || !pose.align) {
+            ms.state = 'MERCH_PULL_TO_SALES_FLOOR';
+          } else {
+            const dx = pose.align.x - curPos.x;
+            const dz = pose.align.z - curPos.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist <= 0.05) {
+              curPos.x = pose.align.x;
+              curPos.z = pose.align.z;
+              this.syncMerchandiserProps(ms, pose.yaw);
+              ms.state = 'MERCH_PULL_TO_SALES_FLOOR';
+              const pullX = SF_DOOR.palletStopX !== undefined ? SF_DOOR.palletStopX : SF_DOOR.stopX;
+              const wps = buildWaypointsFromActorToDest(curPos, new THREE.Vector3(SF_DOOR.approachX, 0, SF_DOOR.z));
+              wps.push(new THREE.Vector3(pullX, 0, SF_DOOR.z));
+              ms.waypoints = wps;
+              ms.currentWaypointIdx = 0;
+            } else {
+              const step = Math.min(dist, 1.55 * Math.max(0.001, dt || 0.016));
+              curPos.x += (dx / dist) * step;
+              curPos.z += (dz / dist) * step;
+              ms.actor.mesh.rotation.y = pose.yaw;
+              ms.actor.updateAnimation(true, dt);
+              this.syncMerchandiserProps(ms, pose.yaw);
+            }
+            return;
+          }
+        }
+
+        if (!ms.waypoints || ms.currentWaypointIdx >= ms.waypoints.length) return;
+        const curPos = ms.actor.mesh.position;
+
+        // Immediately enter/despawn when touching closed Sales Floor doors (zero pause/jitter)
+        if (ms.state === 'MERCH_PULL_TO_SALES_FLOOR' && Math.abs(curPos.z - SF_DOOR.z) <= 0.70 && curPos.x <= ((SF_DOOR.palletStopX !== undefined ? SF_DOOR.palletStopX : SF_DOOR.stopX) + 0.16)) {
+          ms._blockedElapsed = 0;
+          ms._noProgressElapsed = 0;
+          ms.currentWaypointIdx = ms.waypoints.length;
+          this.onMerchandiserReachedPathEnd(ms);
+          return;
+        }
+        if (ms.state === 'MERCH_EXIT_TO_SALES_FLOOR' && Math.abs(curPos.z - SF_DOOR.z) <= 0.70 && curPos.x <= ((SF_DOOR.jackStopX !== undefined ? SF_DOOR.jackStopX : SF_DOOR.stopX) + 0.14)) {
+          ms._blockedElapsed = 0;
+          ms._noProgressElapsed = 0;
+          ms.currentWaypointIdx = ms.waypoints.length;
+          this.onMerchandiserReachedPathEnd(ms);
+          return;
+        }
+
+        const obstacles = collectSessionObstacles(ms, ms.hitchedPallet || ms.targetPallet);
+
+        while (ms.currentWaypointIdx < ms.waypoints.length - 1) {
+          const wp = ms.waypoints[ms.currentWaypointIdx];
+          const dWp = Math.hypot(wp.x - curPos.x, wp.z - curPos.z);
+          if (wp.isDoorAlign) {
+            if (Math.abs(wp.x - curPos.x) <= 0.16 && Math.abs(wp.z - curPos.z) <= 0.22) {
+              ms.currentWaypointIdx++;
+              continue;
+            }
+            break;
+          }
+          if (dWp <= 0.52) {
+            ms.currentWaypointIdx++;
+            continue;
+          }
+          if (dWp < 1.35) {
+            const wpHit = npcAvoidance.pointBlocked(wp.x, wp.z, 0.55, obstacles, { ignoreStatic: true });
+            if (wpHit.hit) {
+              ms.currentWaypointIdx++;
+              continue;
+            }
+          }
+          break;
+        }
+
+        const targetWp = ms.waypoints[ms.currentWaypointIdx];
+        const dx = targetWp.x - curPos.x;
+        const dz = targetWp.z - curPos.z;
+        const dist = Math.hypot(dx, dz);
+        const inColdDoorTransit = Boolean(targetWp.isDoorAlign || isNearColdDoorwayCorridor(curPos));
+        const walkSpeed = inColdDoorTransit ? 1.85 : 2.15;
+
+        const wpKey = ms.state + ':' + ms.currentWaypointIdx + ':' + targetWp.x.toFixed(2) + ',' + targetWp.z.toFixed(2);
+        if (ms._wpTrackKey !== wpKey) {
+          ms._wpTrackKey = wpKey;
+          ms._bestWpDist = dist;
+          ms._noProgressElapsed = 0;
+        } else if (dist < (ms._bestWpDist !== undefined ? ms._bestWpDist : dist) - 0.04) {
+          ms._bestWpDist = dist;
+          ms._noProgressElapsed = 0;
+        } else if (dist > 0.10) {
+          ms._noProgressElapsed = (ms._noProgressElapsed || 0) + dt;
+        }
+        const isLastWp = ms.currentWaypointIdx >= ms.waypoints.length - 1;
+        if (ms.state !== 'MERCH_WALK_TO_PALLET' && isLastWp && dist <= 0.85 && (ms._noProgressElapsed || 0) >= 1.2) {
+          ms._blockedElapsed = 0;
+          ms._noProgressElapsed = 0;
+          ms.currentWaypointIdx = ms.waypoints.length;
+          this.onMerchandiserReachedPathEnd(ms);
+          return;
+        }
+
+        if (dist > 0.12) {
+          const allowWestSalesDoor = Boolean(
+            (ms.state === 'MERCH_PULL_TO_SALES_FLOOR' || ms.state === 'MERCH_EXIT_TO_SALES_FLOOR') &&
+            curPos.x <= (SF_DOOR.approachX + 0.8) &&
+            curPos.z >= 8.10 && curPos.z <= 11.10
+          );
+          const rigRadius = ms.hitchedPallet ? 0.48 : 0.44;
+          const frontOffset = ms.hitchedPallet ? MERCH_PALLET_DIST : MERCH_JACK_DIST;
+          const frontRadius = ms.hitchedPallet ? 0.68 : 0.38;
+          const steer = npcAvoidance.computeSteeringStep({
+            curPos: curPos,
+            targetWp: targetWp,
+            rigRadius,
+            frontOffset,
+            frontRadius,
+            lookAhead: ms.hitchedPallet ? 2.15 : 1.75,
+            avoidBias: ms._avoidBias || 1,
+            extendedScan: (ms._blockedElapsed || 0) > 1.2,
+            allowEastExit: false,
+            allowWestSalesDoor,
+            ignoreStatic: false,
+            obstacles
+          });
+
+          if (steer.blocked && (steer.blockedByPlayer || (ms._blockedElapsed || 0) < 6.0)) {
+            ms._blockedElapsed = (ms._blockedElapsed || 0) + dt;
+            ms.actor.updateAnimation(false, dt);
+            ms.actor.trackPlayerGaze(hooks.getPlayer().position, dt);
+            return;
+          }
+
+          let moveDirX;
+          let moveDirZ;
+          let effectiveSpeed;
+          if (steer.blocked) {
+            moveDirX = dx / dist;
+            moveDirZ = dz / dist;
+            effectiveSpeed = walkSpeed * 0.55;
+          } else {
+            ms._blockedElapsed = 0;
+            ms._avoidBias = steer.avoidBias || 1;
+            moveDirX = steer.nextDirX;
+            moveDirZ = steer.nextDirZ;
+            effectiveSpeed = walkSpeed * (steer.speedScale || 1.0);
+          }
+
+          const targetYaw = Math.atan2(moveDirX, moveDirZ);
+          ms.actor.mesh.rotation.y = ms.hitchedPallet
+            ? rotateYawTowards(ms.actor.mesh.rotation.y, targetYaw, Math.max(0.05, dt * 5.2))
+            : rotateYawTowards(ms.actor.mesh.rotation.y, targetYaw, Math.max(0.05, dt * 9.0));
+          const step = Math.min(dist, effectiveSpeed * dt);
+          curPos.x += moveDirX * step;
+          curPos.z += moveDirZ * step;
+          ms.actor.updateAnimation(true, dt);
+
+          this.syncMerchandiserProps(ms, ms.actor.mesh.rotation.y);
+        } else {
+          ms._blockedElapsed = 0;
+          ms.currentWaypointIdx++;
+          if (ms.currentWaypointIdx >= ms.waypoints.length) {
+            this.onMerchandiserReachedPathEnd(ms);
+          }
+        }
+      },
+
+      onMerchandiserReachedPathEnd: function (ms) {
+        if (!ms) return;
+        const d = ms.delivery;
+        if (ms.state === 'MERCH_WALK_TO_PALLET') {
+          const pal = ms.targetPallet;
+          if (!pal || pallets.indexOf(pal) === -1 || pal.isHitched) {
+            this.assignNextMerchandiserPallet(ms);
+            return;
+          }
+          ms.state = 'MERCH_INSERT_FORKS';
+        } else if (ms.state === 'MERCH_PULL_TO_SALES_FLOOR') {
+          const pal = ms.hitchedPallet;
+          ms.state = 'MERCH_STOCKING_FLOOR';
+          ms._hiddenInSalesFloor = true;
+          ms._stockTimer = FLOOR_STOCK_DELAY_MERCH;
+          ms._activePalletRolled = true;
+          if (ms.actor && ms.actor.mesh) ms.actor.mesh.visible = false;
+          if (ms.handJack) ms.handJack.visible = false;
+          if (pal) {
+            if (pal.mesh) pal.mesh.visible = false;
+            setInteractibleAttached(pal.interactible, false);
+          }
+          setInteractibleAttached(ms.interactible, false);
+
+          const palletCases = (pal && pal.data && Array.isArray(pal.data.physicalBoxes) && pal.data.physicalBoxes.length > 0)
+            ? pal.data.physicalBoxes.filter((b) => b && !b.flaggedOverage && !b.overageFlagged)
+            : [];
+          const plan = (d && global.BackstockRacks && typeof global.BackstockRacks.planOverstockForCases === 'function')
+            ? global.BackstockRacks.planOverstockForCases(palletCases, d)
+            : { totalCount: 0, allSpecs: [], specsByRack: {} };
+          ms._overstockStops = convertPlanToStops(plan);
+          ms._overstockStopIdx = 0;
+        } else if (ms.state === 'MERCH_RETURN_TO_BIN') {
+          const curStop = (ms._overstockStops || [])[Number(ms._overstockStopIdx) || 0];
+          const targetMeta = curStop && RACK_DROP_TARGETS[curStop.rackId] ? RACK_DROP_TARGETS[curStop.rackId] : null;
+          if (targetMeta && ms.actor && ms.actor.mesh) {
+            ms.actor.mesh.rotation.y = targetMeta.faceYaw;
+            this.syncMerchandiserProps(ms, targetMeta.faceYaw);
+          }
+          ms.state = 'MERCH_DROPPING_AT_BIN';
+          ms._dropPauseTimer = 0.85;
+        } else if (ms.state === 'MERCH_EXIT_TO_SALES_FLOOR') {
+          this.despawnMerchandiser(ms, false);
+        }
+      },
+
       update: function (dt) {
-        if (!this.sessions.length) return;
-        this.sessions.slice().forEach((s) => this.updateSession(s, dt));
+        if (this.sessions.length) {
+          this.sessions.slice().forEach((s) => this.updateSession(s, dt));
+        }
+        if (this.merchandiserSessions.length) {
+          this.merchandiserSessions.slice().forEach((ms) => this.updateMerchandiserSession(ms, dt));
+        }
       },
 
       exportState: function () {
@@ -3369,6 +4483,12 @@
                   ? `[E] Sign Bill of Lading (${d.driverName} · Bay ${d.dockBay})`
                   : `[E] Review & Sign Receipt (${d.carrier})`;
               }
+              if (session.state === 'SD_WALK_TO_SALES_FLOOR' || session.state === 'SD_STOCKING_SALES_FLOOR') {
+                return `${d.driverName} stocking sales floor (${d.carrier})`;
+              }
+              if (session.state === 'SD_WALK_TO_BIN_DROP' || session.state === 'SD_DROPPING_AT_BIN') {
+                return `${d.driverName} dropping overstock at backstock bin`;
+              }
               if (session.state === 'WALKING_TO_EXIT' || session.state === 'WAITING_EXIT') {
                 if (window.DSDReceipts && !window.DSDReceipts.areAllRequiredReceiptsHanded(d)) {
                   const info = window.DSDReceipts.getPendingReceiptHandoffInfo(d);
@@ -3405,6 +4525,19 @@
             }
           } else if (d.dockBay) {
             bindDeliveryBoxesToBayPallets(d);
+          }
+
+          if (['SD_WALK_TO_SALES_FLOOR', 'SD_STOCKING_SALES_FLOOR', 'SD_WALK_TO_BIN_DROP', 'SD_DROPPING_AT_BIN'].includes(session.state)) {
+            session._hiddenInSalesFloor = false;
+            if (session.driver && session.driver.mesh) session.driver.mesh.visible = true;
+            if (session.cart && session.cart.mesh) session.cart.mesh.visible = true;
+            if (global.BackstockRacks && typeof global.BackstockRacks.spawnOverstockFromDelivery === 'function') {
+              global.BackstockRacks.spawnOverstockFromDelivery(d);
+            }
+            if (session.cart && typeof session.cart.rebuildCargo === 'function') {
+              session.cart.rebuildCargo([]);
+            }
+            this.beginPendingExit(session);
           }
 
           if (ss.hasCreditTote) {

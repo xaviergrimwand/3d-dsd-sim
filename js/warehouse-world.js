@@ -586,6 +586,17 @@
     westInsetGrp.add(floorThresh);
     scene.add(westInsetGrp);
 
+    // Static Sales Floor double black door anchor (doors never open/animate; NPCs disappear on contact & reappear in front)
+    const salesFloorDoorAnchor = {
+      x: ORIGIN_X,
+      z: westDoorCenterZ,
+      approachX: ORIGIN_X + 2.40,
+      stopX: ORIGIN_X + 1.75,
+      palletStopX: ORIGIN_X + 2.25,
+      jackStopX: ORIGIN_X + 1.55,
+      reenterX: ORIGIN_X + 2.15
+    };
+
     // EAST WALL: Cutout matches Side Rollup Door EXACTLY with zero gap to the outside world
     // Side door is 2.4m wide, centered at Row 13.5 (Z = ORIGIN_Z + 13.5 * TILE_SIZE = +8.4m)
     const sideDoorWidth = 2.4;
@@ -3823,36 +3834,36 @@
 
     // Detailed Fire Extinguisher Station & First Aid Cabinet on South Wall (swapped from West end, around X = -8.60)
     {
-    const safetyGrp = new THREE.Group();
-    safetyGrp.position.set(-8.60, 0, hallEndZ - 0.05);
-    safetyGrp.rotation.y = Math.PI; // local +Z faces North into hallway
+      const safetyGrp = new THREE.Group();
+      safetyGrp.position.set(-8.60, 0, hallEndZ - 0.05);
+      safetyGrp.rotation.y = Math.PI; // local +Z faces North into hallway
 
-    createFireExtinguisherStation({ parentGroup: safetyGrp, offsetX: -0.34 });
+      createFireExtinguisherStation({ parentGroup: safetyGrp, offsetX: -0.34 });
 
-    // Adjacent White First Aid Metal Cabinet with Bold Red Cross
-    const faBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.46, 0.14),
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42, metalness: 0.15 })
-    );
-    faBody.position.set(0.32, 1.46, 0.07);
-    safetyGrp.add(faBody);
-    const crossMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
-    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.01), crossMat);
-    crossH.position.set(0.32, 1.50, 0.144);
-    safetyGrp.add(crossH);
-    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.01), crossMat);
-    crossV.position.set(0.32, 1.50, 0.144);
-    safetyGrp.add(crossV);
-    const faClasp = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.07, 0.02), matChrome);
-    faClasp.position.set(0.12, 1.46, 0.142);
-    safetyGrp.add(faClasp);
-    const faSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.42, 0.14),
-      new THREE.MeshBasicMaterial({ map: createHallwayDoorSignTexture('FIRST AID KIT', '', '#1e293b', '#f8fafc') })
-    );
-    faSign.position.set(0.32, 1.79, 0.01);
-    safetyGrp.add(faSign);
-    scene.add(safetyGrp);
+      // Adjacent White First Aid Metal Cabinet with Bold Red Cross
+      const faBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.46, 0.14),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42, metalness: 0.15 })
+      );
+      faBody.position.set(0.32, 1.46, 0.07);
+      safetyGrp.add(faBody);
+      const crossMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.01), crossMat);
+      crossH.position.set(0.32, 1.50, 0.144);
+      safetyGrp.add(crossH);
+      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.01), crossMat);
+      crossV.position.set(0.32, 1.50, 0.144);
+      safetyGrp.add(crossV);
+      const faClasp = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.07, 0.02), matChrome);
+      faClasp.position.set(0.12, 1.46, 0.142);
+      safetyGrp.add(faClasp);
+      const faSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.42, 0.14),
+        new THREE.MeshBasicMaterial({ map: createHallwayDoorSignTexture('FIRST AID KIT', '', '#1e293b', '#f8fafc') })
+      );
+      faSign.position.set(0.32, 1.79, 0.01);
+      safetyGrp.add(faSign);
+      scene.add(safetyGrp);
     }
 
     solidWalls.push({
@@ -5111,9 +5122,8 @@
       return rec;
     }
 
-    // 1. Freezer Overstock Pallets (3 spawn points aligned with Freezer Steel bays, ~1.07m aisle clearance)
-    [20.44, 22.80, 25.04].forEach((pz, idx) => {
-      createOverstockFloorPallet({
+    const OVERSTOCK_PALLET_HOME_SLOTS = {
+      freezer_steel: [20.44, 22.80, 25.04].map((pz, idx) => ({
         palletId: `freezer_steel_p${idx + 1}`,
         rackId: 'freezer_steel',
         zone: 'F',
@@ -5122,12 +5132,8 @@
         x: -10.25,
         z: pz,
         rotY: Math.PI / 2
-      });
-    });
-
-    // 2. Cooler Overstock Pallets (3 spawn points aligned with Cooler Steel bays, ~1.07m aisle clearance)
-    [20.44, 22.80, 25.04].forEach((pz, idx) => {
-      createOverstockFloorPallet({
+      })),
+      cooler_steel: [20.44, 22.80, 25.04].map((pz, idx) => ({
         palletId: `cooler_steel_p${idx + 1}`,
         rackId: 'cooler_steel',
         zone: 'C',
@@ -5136,12 +5142,8 @@
         x: 5.70,
         z: pz,
         rotY: Math.PI / 2
-      });
-    });
-
-    // 3. Dry Backstock Overstock Pallets (3 spawn points aligned with Dry Steel bays, ~1.05m aisle clearance)
-    [-4.78, -2.40, -0.02].forEach((px, idx) => {
-      createOverstockFloorPallet({
+      })),
+      dry_steel: [-4.78, -2.40, -0.02].map((px, idx) => ({
         palletId: `dry_steel_p${idx + 1}`,
         rackId: 'dry_steel',
         zone: 'D',
@@ -5150,12 +5152,8 @@
         x: px,
         z: 13.95,
         rotY: 0
-      });
-    });
-
-    // 4. Claims & Supplies Overstock Pallets (3 spawn points aligned with Claims Steel bays, ~1.05m aisle clearance)
-    [4.82, 7.20, 9.58].forEach((px, idx) => {
-      createOverstockFloorPallet({
+      })),
+      claims_steel: [4.82, 7.20, 9.58].map((px, idx) => ({
         palletId: `claims_steel_p${idx + 1}`,
         rackId: 'claims_steel',
         zone: 'CLAIMS',
@@ -5164,6 +5162,12 @@
         x: px,
         z: 13.95,
         rotY: 0
+      }))
+    };
+
+    Object.keys(OVERSTOCK_PALLET_HOME_SLOTS).forEach((rackKey) => {
+      OVERSTOCK_PALLET_HOME_SLOTS[rackKey].forEach((slotCfg) => {
+        createOverstockFloorPallet(slotCfg);
       });
     });
 
@@ -5401,8 +5405,11 @@
       dockDoors,
       sideRollupDoor,
       coldDoors,
+      salesFloorDoorAnchor,
       steelRacks,
       overstockPallets,
+      OVERSTOCK_PALLET_HOME_SLOTS,
+      createOverstockFloorPallet,
       recallCart,
       createClaimsToteMesh: createClaimsShelfToteMesh,
       matSteel,

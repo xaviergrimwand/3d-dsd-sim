@@ -281,14 +281,23 @@
       // - Vendor truck invoice pallets (data.physicalBoxes <= 9): open single-layer 3x3 grid of individually scannable cases (no shrink-wrap)
       // - Warehouse skids: 3x3x3 27-case shrink-wrapped pallet
       const topCaseMeshes = [];
-      if (Array.isArray(data.physicalBoxes)) {
-        const placements = computeGroupedStackPlacements(data.physicalBoxes, 4, true);
-        const caseW = 0.30;
-        const caseH = 0.28;
-        const caseD = 0.28;
-        const caseSpacing = 0.085;
-        const texCache = {};
+      const cargoGroup = new THREE.Group();
+      group.add(cargoGroup);
 
+      const caseW = 0.30;
+      const caseH = 0.28;
+      const caseD = 0.28;
+      const caseSpacing = 0.085;
+      const texCache = {};
+
+      function populatePalletPhysicalBoxes(boxList) {
+        while (cargoGroup.children && cargoGroup.children.length > 0) {
+          cargoGroup.remove(cargoGroup.children[cargoGroup.children.length - 1]);
+        }
+        topCaseMeshes.length = 0;
+        const list = Array.isArray(boxList) ? boxList : [];
+        if (!list.length) return;
+        const placements = computeGroupedStackPlacements(list, 4, true);
         placements.forEach(({ box: physBox, col, row, layer }) => {
           const boxQty = Number(physBox.unitsPerCase) || 0;
           const cacheKey = `${physBox.code}|${physBox.type}|${Boolean(physBox.notScannable)}|${boxQty}`;
@@ -313,10 +322,14 @@
           box.userData.physicalBoxRef = physBox;
           box.userData.deliveryId = data.deliveryId || null;
           physBox.mesh = box;
-          applyBoxScannedVisual(physBox);
-          group.add(box);
+          applyBoxScannedVisual(physBox, { allowGreen: false, allowOverage: false });
+          cargoGroup.add(box);
           topCaseMeshes.push(box);
         });
+      }
+
+      if (Array.isArray(data.physicalBoxes)) {
+        populatePalletPhysicalBoxes(data.physicalBoxes);
       } else {
         const caseBaseTex = createCardboardBoxTexture(data.po, data.name, data.targetZone);
         const caseMat = new THREE.MeshStandardMaterial({
@@ -382,8 +395,19 @@
         data: data,
         mesh: group,
         position: group.position,
+        cargoGroup: cargoGroup,
         topCaseMeshes: topCaseMeshes,
-        isHitched: false
+        isHitched: false,
+        rebuildCargo: function (boxSpecs) {
+          const specs = Array.isArray(boxSpecs) ? boxSpecs.map((s, idx) => Object.assign({
+            boxId: s.boxId || `${data.id || 'pal'}_ov_${idx}`,
+            scanned: false,
+            overageFlagged: false
+          }, s, { scanned: false, overageFlagged: false })) : [];
+          data.physicalBoxes = specs;
+          data.caseCount = specs.length;
+          populatePalletPhysicalBoxes(specs);
+        }
       };
       pallets.push(palletObj);
 
@@ -824,6 +848,137 @@
       return root;
     }
 
+    function createManualHandJack3D() {
+      // Unpowered Manual Hydraulic Hand Pallet Jack in KGS Store Forest Green
+      // Shorter footprint (~1.42m total length) with no electric battery bay or motor cowling.
+      const mats = createJackMaterials();
+      const matStoreGreen = new THREE.MeshStandardMaterial({ color: 0x2d5a27, roughness: 0.46, metalness: 0.34 });
+      const matStoreGreenDark = new THREE.MeshStandardMaterial({ color: 0x1e3f1a, roughness: 0.56, metalness: 0.38 });
+
+      const root = new THREE.Group();
+
+      // 1. Twin Nylon Steer Wheels + Swivel Yoke at Pump Base (z = +0.02)
+      [-0.082, 0.082].forEach((wx) => {
+        const steerWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.044, 16), mats.matCharcoal);
+        steerWheel.rotation.z = Math.PI / 2;
+        steerWheel.position.set(wx, 0.082, 0.02);
+        root.add(steerWheel);
+
+        const steerHub = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.048, 12), mats.matSteel);
+        steerHub.rotation.z = Math.PI / 2;
+        steerHub.position.set(wx, 0.082, 0.02);
+        root.add(steerHub);
+      });
+
+      const steerYoke = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.14), matStoreGreenDark);
+      steerYoke.position.set(0, 0.13, 0.01);
+      root.add(steerYoke);
+
+      // 2. Compact Manual Hydraulic Bottle Pump & Chrome Ram (z = -0.04)
+      const pumpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.24, 14), matStoreGreenDark);
+      pumpBody.position.set(0, 0.25, -0.04);
+      root.add(pumpBody);
+
+      const pumpCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.036, 14), mats.matDark);
+      pumpCollar.position.set(0, 0.37, -0.04);
+      root.add(pumpCollar);
+
+      const pistonRam = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.17, 12), mats.matChrome);
+      pistonRam.position.set(0, 0.44, -0.04);
+      root.add(pistonRam);
+
+      // 3. Lifting Fork Carriage + Dual Store-Green Tapered Forks (`forksLiftGroup`)
+      const forksLiftGroup = new THREE.Group();
+      root.add(forksLiftGroup);
+
+      const forkBridge = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.125, 0.055), matStoreGreenDark);
+      forkBridge.position.set(0, 0.135, -0.14);
+      forksLiftGroup.add(forkBridge);
+
+      const torsionBar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.48, 12), matStoreGreen);
+      torsionBar.rotation.z = Math.PI / 2;
+      torsionBar.position.set(0, 0.22, -0.14);
+      forksLiftGroup.add(torsionBar);
+
+      [-0.20, 0.20].forEach((fx) => {
+        const heelKnee = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.085, 0.08), matStoreGreenDark);
+        heelKnee.position.set(fx, 0.084, -0.18);
+        forksLiftGroup.add(heelKnee);
+
+        const forkBlade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.040, 1.06), matStoreGreen);
+        forkBlade.position.set(fx, 0.054, -0.71);
+        forksLiftGroup.add(forkBlade);
+
+        const forkRib = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.008, 0.98), matStoreGreenDark);
+        forkRib.position.set(fx, 0.076, -0.71);
+        forksLiftGroup.add(forkRib);
+
+        const forkTip = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.020, 0.08), matStoreGreen);
+        forkTip.rotation.x = 0.18;
+        forkTip.position.set(fx, 0.040, -1.27);
+        forksLiftGroup.add(forkTip);
+
+        const loadRoller = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.095, 14), mats.matCharcoal);
+        loadRoller.rotation.z = Math.PI / 2;
+        loadRoller.position.set(fx, 0.030, -1.12);
+        forksLiftGroup.add(loadRoller);
+      });
+
+      // 4. Spring-Return A-Frame Pull Handle & Wide Ergonomic Black Delta Loop Grip
+      const tillerPivot = new THREE.Group();
+      tillerPivot.position.set(0, 0.22, 0.03);
+      tillerPivot.rotation.x = 0.16;
+      root.add(tillerPivot);
+
+      [-1, 1].forEach((side) => {
+        const lowerStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.020, 0.30, 12), matStoreGreen);
+        lowerStrut.rotation.z = side * 0.20;
+        lowerStrut.position.set(side * 0.048, 0.15, 0);
+        tillerPivot.add(lowerStrut);
+      });
+
+      const handleShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.023, 0.56, 12), matStoreGreen);
+      handleShaft.position.set(0, 0.52, 0);
+      tillerPivot.add(handleShaft);
+
+      const handleCollar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.048, 0.048), matStoreGreenDark);
+      handleCollar.position.set(0, 0.78, 0);
+      tillerPivot.add(handleCollar);
+
+      // Wide Delta Loop Handlebar (0.48m crossbar at y=0.99m so NPC hands at +/-0.17..0.20m grip cleanly)
+      const gripTop = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.48, 16), mats.matGrip);
+      gripTop.rotation.z = Math.PI / 2;
+      gripTop.position.set(0, 0.99, 0);
+      tillerPivot.add(gripTop);
+
+      [-1, 1].forEach((side) => {
+        const endCap = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.022, 12), mats.matDark);
+        endCap.rotation.z = Math.PI / 2;
+        endCap.position.set(side * 0.245, 0.99, 0);
+        tillerPivot.add(endCap);
+
+        const loopSide = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.275, 12), mats.matGrip);
+        loopSide.rotation.z = side * -0.66;
+        loopSide.position.set(side * 0.145, 0.89, 0);
+        tillerPivot.add(loopSide);
+      });
+
+      root.setLifted = function (isLifted) {
+        const lifted = Boolean(isLifted);
+        forksLiftGroup.position.y = lifted ? 0.065 : 0;
+        pistonRam.position.y = lifted ? 0.505 : 0.44;
+      };
+
+      root.setOperatingMode = function (isOperating) {
+        tillerPivot.rotation.x = isOperating ? 0.39 : 0.16;
+      };
+
+      root.isManualHandJack = true;
+      root.forksLiftGroup = forksLiftGroup;
+      root.tillerPivot = tillerPivot;
+      return root;
+    }
+
     const electricJackWorld = createElectricJackWorld();
     scene.add(electricJackWorld);
 
@@ -861,16 +1016,34 @@
     // ==========================================
     // 3D 4-WHEEL PLATFORM HAND CART (MOCKUP 2)
     // ==========================================
-    function applyBoxScannedVisual(box) {
+    function isDsdHighlightAllowed(delivery) {
+      if (delivery && (delivery.completed || delivery.isFinalized || delivery.refused)) return false;
+      if (hooks && typeof hooks.isDsdCheckinHighlightActive === 'function') {
+        return Boolean(hooks.isDsdCheckinHighlightActive(delivery));
+      }
+      return false;
+    }
+
+    function isOverageHighlightAllowed(delivery) {
+      if (delivery && (delivery.completed || delivery.isFinalized || delivery.refused)) return false;
+      if (hooks && typeof hooks.isOverageFlagModeFor === 'function' && hooks.isOverageFlagModeFor(delivery)) {
+        return true;
+      }
+      return isDsdHighlightAllowed(delivery);
+    }
+
+    function applyBoxScannedVisual(box, opts) {
       if (!box || !box.mesh || !box.mesh.material) return;
       const mat = box.mesh.material;
-      if (box.overageFlagged) {
+      const allowGreen = Boolean(opts && opts.allowGreen);
+      const allowOverage = (opts && opts.allowOverage !== undefined) ? Boolean(opts.allowOverage) : allowGreen;
+      if (box.overageFlagged && allowOverage) {
         mat.color.setHex(0xf9a8d4);
         if (mat.emissive) {
           mat.emissive.setHex(0xdb2777);
           mat.emissiveIntensity = 0.65;
         }
-      } else if (box.scanned) {
+      } else if (box.scanned && allowGreen) {
         mat.color.setHex(0x86efac);
         if (mat.emissive) {
           mat.emissive.setHex(0x16a34a);
@@ -887,11 +1060,15 @@
 
     function syncDeliveryBoxesVisuals(delivery) {
       if (!delivery) return;
+      const visOpts = {
+        allowGreen: isDsdHighlightAllowed(delivery),
+        allowOverage: isOverageHighlightAllowed(delivery)
+      };
       if (Array.isArray(delivery.physicalBoxes)) {
-        delivery.physicalBoxes.forEach(applyBoxScannedVisual);
+        delivery.physicalBoxes.forEach((b) => applyBoxScannedVisual(b, visOpts));
       }
       if (Array.isArray(delivery.creditBoxes)) {
-        delivery.creditBoxes.forEach(applyBoxScannedVisual);
+        delivery.creditBoxes.forEach((b) => applyBoxScannedVisual(b, visOpts));
       }
     }
 
@@ -1055,7 +1232,10 @@
         boxMesh.userData.physicalBoxRef = cBox;
         boxMesh.userData.deliveryId = delivery ? delivery.id : null;
         cBox.mesh = boxMesh;
-        applyBoxScannedVisual(cBox);
+        applyBoxScannedVisual(cBox, {
+          allowGreen: isDsdHighlightAllowed(delivery),
+          allowOverage: isOverageHighlightAllowed(delivery)
+        });
         targetGroup.add(boxMesh);
         boxMeshes.push(boxMesh);
       });
@@ -1265,7 +1445,7 @@
       if (delivery && window.DSDReceipts) {
         window.DSDReceipts.enrichDelivery(delivery);
       }
-      const physicalList = (delivery && Array.isArray(delivery.physicalBoxes) && delivery.physicalBoxes.length > 0)
+      const initialPhysicalList = (delivery && Array.isArray(delivery.physicalBoxes) && delivery.physicalBoxes.length > 0)
         ? delivery.physicalBoxes
         : [];
 
@@ -1273,47 +1453,61 @@
       const caseH = 0.26;
       const caseL = 0.35;
       const texCache = {};
-      const cartPlacements = computeGroupedStackPlacements(physicalList, 3, false);
 
-      cartPlacements.forEach(({ box: physBox, col, row, layer }, boxIndex) => {
-        const boxQty = Number(physBox.unitsPerCase) || 0;
-        const cacheKey = `${physBox.code}|${physBox.type}|${Boolean(physBox.notScannable)}|${boxQty}`;
-        if (!texCache[cacheKey]) {
-          texCache[cacheKey] = createCardboardBoxTexture(
-            physBox.code,
-            physBox.name,
-            physBox.type,
-            physBox.notScannable,
-            boxQty
-          );
+      function populateCartCargo(boxList) {
+        while (cargoCasesGroup.children && cargoCasesGroup.children.length > 0) {
+          cargoCasesGroup.remove(cargoCasesGroup.children[cargoCasesGroup.children.length - 1]);
         }
-        const caseMat = new THREE.MeshStandardMaterial({
-          map: texCache[cacheKey],
-          roughness: 0.78
-        });
-        const boxMesh = new THREE.Mesh(new THREE.BoxGeometry(caseW, caseH, caseL), caseMat);
-        const bx = (col - 1) * (caseW + 0.02);
-        const bz = (row - 1) * (caseL + 0.02);
-        const by = (layer * caseH) + (caseH / 2);
-        boxMesh.position.set(bx, by, bz);
-        boxMesh.userData.physicalBoxRef = physBox;
-        boxMesh.userData.deliveryId = delivery ? (delivery.id || null) : null;
-        physBox.mesh = boxMesh;
-        applyBoxScannedVisual(physBox);
-        cargoCasesGroup.add(boxMesh);
+        cartBoxes.length = 0;
+        const list = Array.isArray(boxList) ? boxList : [];
+        if (!list.length) return;
+        const cartPlacements = computeGroupedStackPlacements(list, 3, false);
 
-        const boxData = {
-          id: physBox.boxId || `cart_case_${boxIndex}`,
-          po: physBox.code,
-          name: physBox.name,
-          targetZone: physBox.type === 'frozen' ? 'F' : (physBox.type === 'refrigerated' ? 'C' : 'D'),
-          actualTemp: delivery.observedTemp || delivery.temp || '68.0°F',
-          expectedTemp: delivery.expectedTemp || 'Ambient',
-          status: physBox.scanned ? 'SCANNED' : 'READY',
-          isCartCase: true
-        };
-        cartBoxes.push({ mesh: boxMesh, data: boxData, physicalBox: physBox });
-      });
+        cartPlacements.forEach(({ box: physBox, col, row, layer }, boxIndex) => {
+          const boxQty = Number(physBox.unitsPerCase) || 0;
+          const cacheKey = `${physBox.code}|${physBox.type}|${Boolean(physBox.notScannable)}|${boxQty}`;
+          if (!texCache[cacheKey]) {
+            texCache[cacheKey] = createCardboardBoxTexture(
+              physBox.code,
+              physBox.name,
+              physBox.type,
+              physBox.notScannable,
+              boxQty
+            );
+          }
+          const caseMat = new THREE.MeshStandardMaterial({
+            map: texCache[cacheKey],
+            roughness: 0.78
+          });
+          const boxMesh = new THREE.Mesh(new THREE.BoxGeometry(caseW, caseH, caseL), caseMat);
+          const bx = (col - 1) * (caseW + 0.02);
+          const bz = (row - 1) * (caseL + 0.02);
+          const by = (layer * caseH) + (caseH / 2);
+          boxMesh.position.set(bx, by, bz);
+          boxMesh.userData.physicalBoxRef = physBox;
+          boxMesh.userData.deliveryId = delivery ? (delivery.id || null) : null;
+          physBox.mesh = boxMesh;
+          applyBoxScannedVisual(physBox, {
+            allowGreen: isDsdHighlightAllowed(delivery),
+            allowOverage: isOverageHighlightAllowed(delivery)
+          });
+          cargoCasesGroup.add(boxMesh);
+
+          const boxData = {
+            id: physBox.boxId || `cart_case_${boxIndex}`,
+            po: physBox.code,
+            name: physBox.name,
+            targetZone: physBox.type === 'frozen' ? 'F' : (physBox.type === 'refrigerated' ? 'C' : 'D'),
+            actualTemp: delivery ? (delivery.observedTemp || delivery.temp || '68.0°F') : '68.0°F',
+            expectedTemp: delivery ? (delivery.expectedTemp || 'Ambient') : 'Ambient',
+            status: physBox.scanned ? 'SCANNED' : 'READY',
+            isCartCase: true
+          };
+          cartBoxes.push({ mesh: boxMesh, data: boxData, physicalBox: physBox });
+        });
+      }
+
+      populateCartCargo(initialPhysicalList);
 
       scene.add(cartGroup);
 
@@ -1323,6 +1517,14 @@
         boxes: cartBoxes,
         wheels: casterWheels,
         handleGroup: handleGroup,
+        rebuildCargo: function (boxSpecs) {
+          const specs = Array.isArray(boxSpecs) ? boxSpecs.map((s, idx) => Object.assign({
+            boxId: s.boxId || `cart_ov_${idx}`,
+            scanned: false,
+            overageFlagged: false
+          }, s, { scanned: false, overageFlagged: false })) : [];
+          populateCartCargo(specs);
+        },
         rollWheels: function (dist) {
           const rot = dist / 0.075;
           casterWheels.forEach(w => {
@@ -1342,8 +1544,51 @@
       'elena', 'hannah', 'nadia', 'claire', 'maya', 'tessa', 'rachel', 'lauren',
       'sarah', 'maria', 'lisa', 'laura', 'emily', 'sophia', 'chloe', 'olivia',
       'grace', 'diana', 'monica', 'paula', 'brenda', 'karen', 'jessica', 'amber',
-      'jenna', 'natalie', 'veronica', 'samantha', 'ashley', 'nicole', 'megan'
+      'jenna', 'natalie', 'veronica', 'samantha', 'ashley', 'nicole', 'megan',
+      'brianna', 'camila', 'kendra', 'simone', 'valerie', 'alicia', 'naomi', 'gemma'
     ]);
+
+    // Separate, non-overlapping Merchandiser roster (paired 1:1 with gender-matched names & varied profiles)
+    const MERCHANDISER_NAMES_POOL = [
+      'Andre Jenkins',
+      'Brianna Walsh',
+      'Owen Callahan',
+      'Camila Ortiz',
+      'Mateo Silva',
+      'Kendra Shaw',
+      'Trevor Abbott',
+      'Simone Harper',
+      'Darius Hayes',
+      'Valerie Cho',
+      'Logan Sato',
+      'Alicia Freeman',
+      'Caleb Donovan',
+      'Naomi Whitaker',
+      'Hector Morales',
+      'Gemma Alvarez'
+    ];
+    let merchandiserNameCursor = 0;
+
+    function resolveMerchandiserIdentity(seedKey) {
+      let idx = merchandiserNameCursor++;
+      if (seedKey !== undefined && seedKey !== null) {
+        const s = String(seedKey);
+        let h = 2166136261;
+        for (let i = 0; i < s.length; i++) {
+          h ^= s.charCodeAt(i);
+          h = Math.imul(h, 16777619) >>> 0;
+        }
+        idx = h % MERCHANDISER_NAMES_POOL.length;
+      } else {
+        idx = idx % MERCHANDISER_NAMES_POOL.length;
+      }
+      const name = MERCHANDISER_NAMES_POOL[idx];
+      const first = name.trim().toLowerCase().split(/\s+/)[0];
+      return {
+        name: name,
+        gender: FEMALE_FIRST_NAMES.has(first) ? 'f' : 'm'
+      };
+    }
 
     function inferDriverGenderFromName(name) {
       const first = String(name || '').trim().toLowerCase().split(/\s+/)[0];
@@ -1427,6 +1672,12 @@
         pantsColor = 0x374151;     // Charcoal Grey work pants
         capColor = 0x4b5563;
         capBrimColor = 0x1f2937;
+      } else if (variant === 'merchandiser') {
+        shirtColor = 0xb91c1c;     // High-Visibility Crimson Red
+        shirtTrimColor = 0x7f1d1d; // Deep Crimson trim
+        pantsColor = 0x1e293b;     // Dark Slate work trousers
+        capColor = 0x991b1b;       // Crimson Red cap
+        capBrimColor = 0x450a0a;
       }
 
       const matShirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.78 });
@@ -1708,12 +1959,13 @@
       const armL = armLeftRig.arm;
       const forearmL = armLeftRig.forearm;
 
-      armL.rotation.x = variant === 'sidedoor' ? 0.08 : ((variant === 'warehouse' || variant === 'vendor_truck') ? -0.55 : 0.55); // Clipboard arms reach in front.
-      forearmL.rotation.x = variant === 'sidedoor' ? -Math.PI / 2 : ((variant === 'warehouse' || variant === 'vendor_truck') ? -0.65 : 0.65);
-      forearmL.rotation.y = variant === 'sidedoor' ? 0 : 0.25;
+      const usesClipboard = (variant === 'warehouse' || variant === 'vendor_truck');
+      armL.rotation.x = variant === 'sidedoor' ? 0.08 : (usesClipboard ? -0.55 : 0); // Clipboard arms reach in front.
+      forearmL.rotation.x = variant === 'sidedoor' ? -Math.PI / 2 : (usesClipboard ? -0.65 : -0.15);
+      forearmL.rotation.y = usesClipboard ? 0.25 : 0;
 
       const clipboard = new THREE.Group();
-      clipboard.visible = variant !== 'sidedoor';
+      clipboard.visible = usesClipboard;
       clipboard.position.set(0.01, -0.255, 0.034);
       clipboard.rotation.x = 0.35;
       forearmL.add(clipboard);
@@ -1723,13 +1975,13 @@
       clipboard.add(clipboardBoard);
 
       const paperSheet = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.255), matPaper);
-      paperSheet.visible = variant !== 'sidedoor';
+      paperSheet.visible = usesClipboard;
       paperSheet.position.set(0, 0.022, 0.0085);
       clipboard.add(paperSheet);
 
       const matClipSteel = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.65, roughness: 0.32 });
       const clip = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.032, 0.018), matClipSteel);
-      clip.visible = variant !== 'sidedoor';
+      clip.visible = usesClipboard;
       clip.position.set(0, 0.164, 0.006);
       clipboard.add(clip);
 
@@ -1792,13 +2044,13 @@
         name: opts.name || 'Vendor Driver',
         setOperatingJack: function (usingJack) {
           isOperatingJack = Boolean(usingJack);
-          const showClipboard = !isOperatingJack && variant !== 'sidedoor';
+          const showClipboard = !isOperatingJack && (variant === 'warehouse' || variant === 'vendor_truck');
           clipboard.visible = showClipboard;
           paperSheet.visible = showClipboard;
           clip.visible = showClipboard;
 
           if (isOperatingJack) {
-            // Reach both hands forward & slightly inward to grip the tilted electric jack handlebar grips
+            // Reach both hands forward & slightly inward to grip the tilted jack handlebar grips
             armL.rotation.x = -0.52;
             armL.rotation.z = 0.08;
             forearmL.rotation.x = -0.92;
@@ -1808,10 +2060,11 @@
             forearmR.rotation.x = -0.92;
             forearmR.rotation.y = 0;
           } else if (variant !== 'sidedoor') {
-            armL.rotation.x = (variant === 'warehouse' || variant === 'vendor_truck') ? -0.55 : 0.55;
+            const holdClip = (variant === 'warehouse' || variant === 'vendor_truck');
+            armL.rotation.x = holdClip ? -0.55 : 0;
             armL.rotation.z = 0;
-            forearmL.rotation.x = (variant === 'warehouse' || variant === 'vendor_truck') ? -0.65 : 0.65;
-            forearmL.rotation.y = 0.25;
+            forearmL.rotation.x = holdClip ? -0.65 : -0.15;
+            forearmL.rotation.y = holdClip ? 0.25 : 0;
             armR.rotation.x = 0;
             armR.rotation.z = 0;
             forearmR.rotation.x = 0;
@@ -1830,6 +2083,7 @@
 
             if (variant !== 'sidedoor' && !isOperatingJack) {
               armR.rotation.x = -swing * 0.65;
+              if (variant === 'merchandiser') armL.rotation.x = swing * 0.65;
             }
           } else {
             legL.rotation.x *= 0.8;
@@ -1838,6 +2092,7 @@
             headGroup.position.y = 1.50;
             if (variant !== 'sidedoor' && !isOperatingJack) {
               armR.rotation.x *= 0.8;
+              if (variant === 'merchandiser') armL.rotation.x *= 0.8;
             }
           }
         },
@@ -1891,6 +2146,9 @@
       createElectricJackWorld,
       createElectricJackFloorUnit,
       createElectricJackViewmodel,
+      createManualHandJack3D,
+      MERCHANDISER_NAMES_POOL,
+      resolveMerchandiserIdentity,
       electricJackWorld,
       electricJackActiveFloor,
       electricJackViewmodel,

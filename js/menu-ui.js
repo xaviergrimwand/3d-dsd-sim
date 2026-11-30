@@ -471,7 +471,7 @@
     if (global.DSDGame && typeof global.DSDGame.getVersion === 'function') {
       return global.DSDGame.getVersion();
     }
-    return global.DSD_GAME_VERSION || 'v0.1.07-0002';
+    return global.DSD_GAME_VERSION || 'v0.1.08-0001';
   }
 
   function openInfoModal(kind) {
