@@ -1624,12 +1624,13 @@
     return state.homeOfficeTasks.filter((t) => t.released && t.status === 'pending').length;
   }
 
-  function findArchivedVendorByInvoice(invoiceNo, vendorNo) {
+  function findArchivedVendorByInvoice(invoiceNo, vendorNo, dateStr) {
     const inv = padDigits(invoiceNo, 6);
     const vStr = vendorNo ? padDigits(vendorNo, 3) : null;
     for (let i = 0; i < state.archiveData.length; i++) {
       const day = state.archiveData[i];
       if (!day || day.isToday || day.placeholder || !Array.isArray(day.vendors)) continue;
+      if (dateStr && day.dateStr !== dateStr) continue;
       for (let j = 0; j < day.vendors.length; j++) {
         const v = day.vendors[j];
         if (!v) continue;
@@ -1639,6 +1640,82 @@
       }
     }
     return null;
+  }
+
+  /**
+   * Applies a single Home Office task's historical archive mutation onto state.archiveData
+   * idempotently so save/load and archive restoration preserve active shift discrepancies.
+   */
+  function applyHomeOfficeTaskToArchive(task) {
+    if (!task || typeof task !== 'object' || !task.invoiceNo) return false;
+    if (!Array.isArray(state.archiveData) || state.archiveData.length === 0) return false;
+
+    const invNo = padDigits(task.invoiceNo, 6);
+    const vNo = task.vendorNo ? padDigits(task.vendorNo, 3) : null;
+    const match = findArchivedVendorByInvoice(invNo, vNo, task.dateStr || null);
+    if (!match) return false;
+
+    const day = match.day;
+    const v = match.vendor;
+
+    if (task.type === 'receipt_not_found') {
+      if (task.isDnr) {
+        day.vendors.splice(match.vendorIdx, 1);
+      } else {
+        v.receipts = (v.receipts || []).filter((r) => !(r && r.type !== 'credit' && padDigits(r.invoiceNo, 6) === invNo));
+      }
+      return true;
+    }
+
+    if (task.type === 'shortage' || task.type === 'overage') {
+      const targetItem = Array.isArray(v.items)
+        ? v.items.find((it) => String(it.code) === String(task.itemCode))
+        : null;
+      if (!targetItem) return false;
+
+      if (task.type === 'shortage') {
+        const expInvQty = Number(task.invoiceQty);
+        if (Number.isFinite(expInvQty) && Number(targetItem.qty) !== expInvQty) {
+          targetItem.qty = expInvQty;
+          if (targetItem.unitsPerCase === undefined) {
+            targetItem.unitsPerCase = getItemUnitsPerCase(targetItem, v.deptNo === '01' ? 'warehouse' : 'sidedoor');
+          }
+          v.totalAmount = Number(v.items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0).toFixed(2));
+        }
+      }
+
+      const rec = (v.receipts || []).find((r) => {
+        if (!r || r.type === 'credit') return false;
+        if (task.receiptNumber && r.receiptNumber === task.receiptNumber) return true;
+        return padDigits(r.invoiceNo, 6) === invNo;
+      });
+      if (rec && Array.isArray(rec.items)) {
+        const recLine = rec.items.find((ri) => String(ri.code) === String(task.itemCode));
+        if (recLine && Number.isFinite(Number(task.receiptQty))) {
+          recLine.qty = Number(task.receiptQty);
+          rec.totalAmount = Number(rec.items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0).toFixed(2));
+        }
+      }
+
+      const isVendorShort = task.type === 'shortage' && Boolean(task.isVendorShort);
+      v.hasShort = isVendorShort;
+      targetItem.archivedShort = isVendorShort;
+      if (Number.isFinite(Number(task.invoiceQty)) && Number.isFinite(Number(task.receiptQty))) {
+        targetItem.receivedQty = isVendorShort ? Number(task.receiptQty) : Number(task.invoiceQty);
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  function applyHomeOfficeTasksToArchive() {
+    if (!Array.isArray(state.homeOfficeTasks) || state.homeOfficeTasks.length === 0) return 0;
+    let applied = 0;
+    state.homeOfficeTasks.forEach((task) => {
+      if (applyHomeOfficeTaskToArchive(task)) applied++;
+    });
+    return applied;
   }
 
   function updateHomeOfficeTasks(snap) {
@@ -1708,21 +1785,12 @@
           if (spec.type === 'shortage') {
             const targetItem = v.items[0];
             const upc = getItemUnitsPerCase(targetItem, 'sidedoor');
-            if (Math.round((Number(targetItem.qty) || 0) / upc) < 2) {
-              targetItem.qty = 3 * upc;
-              targetItem.receivedQty = 3 * upc;
-              targetItem.unitsPerCase = upc;
-            }
-            const invQty = Number(targetItem.qty) || (3 * upc);
+            const rawInvQty = Number(targetItem.qty) || 0;
+            const invQty = Math.round(rawInvQty / upc) < 2 ? (3 * upc) : rawInvQty;
             const diff = Math.min(invQty - upc, upc);
             const reportedRecQty = invQty - diff;
-            const recLine = rec.items.find((ri) => String(ri.code) === String(targetItem.code));
-            if (recLine) recLine.qty = reportedRecQty;
             const isVendorShort = spec.isVendorShort !== undefined ? Boolean(spec.isVendorShort) : true;
-            v.hasShort = isVendorShort;
-            targetItem.archivedShort = isVendorShort;
-            targetItem.receivedQty = isVendorShort ? reportedRecQty : invQty;
-            state.homeOfficeTasks.push({
+            const task = {
               id: spec.id || ('tut_ho_' + (i + 1) + '_' + invNo),
               type: 'shortage',
               isVendorShort: isVendorShort,
@@ -1745,7 +1813,9 @@
               failReason: '',
               feedbackMsg: '',
               feedbackKind: ''
-            });
+            };
+            state.homeOfficeTasks.push(task);
+            applyHomeOfficeTaskToArchive(task);
             return;
           }
           if (spec.type === 'overage') {
@@ -1754,12 +1824,7 @@
             const invQty = Number(targetItem.qty) || upc;
             const overDiff = upc;
             const recordedRecQty = invQty + overDiff;
-            const recLine = rec.items.find((ri) => String(ri.code) === String(targetItem.code));
-            if (recLine) recLine.qty = recordedRecQty;
-            v.hasShort = false;
-            targetItem.archivedShort = false;
-            targetItem.receivedQty = invQty;
-            state.homeOfficeTasks.push({
+            const task = {
               id: spec.id || ('tut_ho_' + (i + 1) + '_' + invNo),
               type: 'overage',
               isVendorShort: false,
@@ -1782,7 +1847,9 @@
               failReason: '',
               feedbackMsg: '',
               feedbackKind: ''
-            });
+            };
+            state.homeOfficeTasks.push(task);
+            applyHomeOfficeTaskToArchive(task);
             return;
           }
           if (spec.type === 'receipt_not_found') {
@@ -1792,13 +1859,7 @@
               name: it.name,
               qty: Number(it.qty) || 0
             }));
-            if (isDnr) {
-              const vIdx = day.vendors.indexOf(v);
-              if (vIdx !== -1) day.vendors.splice(vIdx, 1);
-            } else {
-              v.receipts = (v.receipts || []).filter((r) => !(r && r.type !== 'credit' && padDigits(r.invoiceNo, 6) === invNo));
-            }
-            state.homeOfficeTasks.push({
+            const task = {
               id: spec.id || ('tut_ho_' + (i + 1) + '_' + invNo),
               type: 'receipt_not_found',
               isDnr: isDnr,
@@ -1816,7 +1877,9 @@
               failReason: '',
               feedbackMsg: '',
               feedbackKind: ''
-            });
+            };
+            state.homeOfficeTasks.push(task);
+            applyHomeOfficeTaskToArchive(task);
             return;
           }
         }
@@ -1903,13 +1966,8 @@
         let targetItem = v.items.slice().sort((a, b) => (Number(b.qty) || 0) - (Number(a.qty) || 0))[0];
         if (!targetItem) continue;
         const upc = getItemUnitsPerCase(targetItem, v.deptNo === '01' ? 'warehouse' : 'sidedoor');
-        if (Math.round((Number(targetItem.qty) || 0) / upc) < 2) {
-          targetItem.qty = 3 * upc;
-          targetItem.receivedQty = 3 * upc;
-          targetItem.unitsPerCase = upc;
-          v.totalAmount = Number(v.items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0).toFixed(2));
-        }
-        const invQty = Number(targetItem.qty) || (3 * upc);
+        const rawInvQty = Number(targetItem.qty) || 0;
+        const invQty = Math.round(rawInvQty / upc) < 2 ? (3 * upc) : (rawInvQty || (3 * upc));
         const billedCases = Math.max(2, Math.round(invQty / upc));
         const maxDropCases = Math.min(2, billedCases - 1);
         const diffCases = 1 + Math.floor(Math.random() * Math.max(1, maxDropCases));
@@ -1918,21 +1976,9 @@
 
         const recLine = rec.items.find((ri) => String(ri.code) === String(targetItem.code));
         if (!recLine) continue;
-        recLine.qty = reportedRecQty;
-        rec.totalAmount = Number(rec.items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0).toFixed(2));
 
         const isVendorShort = Math.random() < 0.5;
-        if (isVendorShort) {
-          v.hasShort = true;
-          targetItem.archivedShort = true;
-          targetItem.receivedQty = reportedRecQty;
-        } else {
-          v.hasShort = false;
-          targetItem.archivedShort = false;
-          targetItem.receivedQty = invQty;
-        }
-
-        state.homeOfficeTasks.push({
+        const task = {
           id: 'ho_task_' + (i + 1) + '_' + invNo,
           type: 'shortage',
           isVendorShort: isVendorShort,
@@ -1955,7 +2001,9 @@
           failReason: '',
           feedbackMsg: '',
           feedbackKind: ''
-        });
+        };
+        state.homeOfficeTasks.push(task);
+        applyHomeOfficeTaskToArchive(task);
       } else if (taskType === 'overage') {
         const targetItem = v.items[Math.floor(Math.random() * v.items.length)];
         if (!targetItem) continue;
@@ -1967,13 +2015,8 @@
 
         const recLine = rec.items.find((ri) => String(ri.code) === String(targetItem.code));
         if (!recLine) continue;
-        recLine.qty = recordedRecQty;
-        rec.totalAmount = Number(rec.items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0).toFixed(2));
-        v.hasShort = false;
-        targetItem.archivedShort = false;
-        targetItem.receivedQty = invQty;
 
-        state.homeOfficeTasks.push({
+        const task = {
           id: 'ho_task_' + (i + 1) + '_' + invNo,
           type: 'overage',
           isVendorShort: false,
@@ -1996,7 +2039,9 @@
           failReason: '',
           feedbackMsg: '',
           feedbackKind: ''
-        });
+        };
+        state.homeOfficeTasks.push(task);
+        applyHomeOfficeTaskToArchive(task);
       } else {
         const isDnr = Math.random() < 0.35;
         const expectedItems = v.items.map((it) => ({
@@ -2005,14 +2050,7 @@
           qty: it.archivedShort ? (Number(it.receivedQty) || 0) : (Number(it.qty) || 0)
         }));
 
-        if (isDnr) {
-          const vIdx = day.vendors.indexOf(v);
-          if (vIdx !== -1) day.vendors.splice(vIdx, 1);
-        } else {
-          v.receipts = (v.receipts || []).filter((r) => !(r && r.type !== 'credit' && padDigits(r.invoiceNo, 6) === invNo));
-        }
-
-        state.homeOfficeTasks.push({
+        const task = {
           id: 'ho_task_' + (i + 1) + '_' + invNo,
           type: 'receipt_not_found',
           isDnr: isDnr,
@@ -2030,7 +2068,9 @@
           failReason: '',
           feedbackMsg: '',
           feedbackKind: ''
-        });
+        };
+        state.homeOfficeTasks.push(task);
+        applyHomeOfficeTaskToArchive(task);
       }
     }
 
@@ -4308,6 +4348,7 @@
     if (state.archiveData.length > MAX_ARCHIVE_DAYS) {
       state.archiveData.length = MAX_ARCHIVE_DAYS;
     }
+    applyHomeOfficeTasksToArchive();
     syncArchiveReceiptsToLedger();
   }
 
@@ -4339,6 +4380,7 @@
       state.staticArchiveHistory.days.forEach((rawDay) => {
         state.archiveData.push(normalizeArchiveDayPayload(rawDay));
       });
+      applyHomeOfficeTasksToArchive();
       syncArchiveReceiptsToLedger();
       return;
     }
@@ -4465,6 +4507,7 @@
     if (catalog && typeof catalog.seedVendorInvoiceSequencesFromArchive === 'function') {
       catalog.seedVendorInvoiceSequencesFromArchive(state.proceduralArchiveSnapshot, { isBaseline: true, resetToArchive: false });
     }
+    applyHomeOfficeTasksToArchive();
     syncArchiveReceiptsToLedger();
   }
 

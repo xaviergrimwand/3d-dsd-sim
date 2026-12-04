@@ -1431,6 +1431,7 @@
       colorHex: '#22c55e',
       vendors: []
     });
+    state.homeOfficeTasks = [];
     restoreHistoricalArchiveDays();
     if (state.archiveData.length <= 1) {
       generateArchiveData(true);
@@ -2223,6 +2224,8 @@
     state.filingSelectedSide = null;
     state.filingSelectedIdx = -1;
 
+    state.homeOfficeTasks = Array.isArray(data.homeOfficeTasks) ? deepCloneData(data.homeOfficeTasks) : [];
+
     state.archiveOpen = false;
     state.archiveSelectedDay = Number(data.archiveSelectedDay) || 1;
     state.archiveSelectedVendorIdx = Number(data.archiveSelectedVendorIdx) || 0;
@@ -2230,14 +2233,14 @@
     if (savedFebDays.length > 0) {
       state.archiveData = savedFebDays;
       restoreHistoricalArchiveDays();
-      if (!state.staticArchiveHistory) {
-        loadArchiveHistory().then(() => {
-          restoreHistoricalArchiveDays();
-        });
-      }
     } else {
       state.archiveData = [];
       generateArchiveData(true);
+    }
+    if (!state.staticArchiveHistory) {
+      loadArchiveHistory().then(() => {
+        restoreHistoricalArchiveDays();
+      });
     }
 
     const baseDamage = createInitialDamageState();
@@ -2296,7 +2299,6 @@
 
     state.terminalRecallCount = String(data.terminalRecallCount || '');
     state.terminalLedgerMsg = String(data.terminalLedgerMsg || '');
-    state.homeOfficeTasks = Array.isArray(data.homeOfficeTasks) ? deepCloneData(data.homeOfficeTasks) : [];
 
     const catApi = getCatalog();
     if (catApi) {
